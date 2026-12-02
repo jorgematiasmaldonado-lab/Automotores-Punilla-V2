@@ -1,0 +1,6 @@
+# Datos reales: no subir al repositorio
+*.xlsx
+*.xls
+*.csv
+chat*.txt
+chat*.md
