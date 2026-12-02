@@ -4,6 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Automotores Punilla · Control de flota</title>
+<meta name="theme-color" content="#0a1020">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Automotores"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="author" content="Maldonado Jorge Matias">
 <meta name="copyright" content="© 2026 Maldonado Jorge Matias. Todos los derechos reservados.">
 <!-- Aplicación desarrollada por Maldonado Jorge Matias (Jorgematiasmaldonado@gmail.com). Todos los derechos reservados. -->
@@ -62,7 +68,7 @@
       <h1 class="text-2xl md:text-3xl font-bold">Automotores Punilla</h1>
       <p class="text-slate-400">Control diario de la flota · móviles 445, 481, 482, 483, 484 y 485</p>
     </div>
-    <div class="flex flex-col items-end gap-2"><div id="strip" class="flex flex-wrap gap-2" aria-label="Estado actual por móvil"></div><div id="cloudChip" class="text-xs text-slate-400"></div></div>
+    <div class="flex flex-col items-end gap-2"><div class="flex items-center gap-3"><button id="instalar" class="hidden noprint px-3 py-1 rounded-lg border border-emerald-500 text-emerald-300 text-sm hover:bg-emerald-500/10">Instalar app</button><img src="icons/jmm-logo.png" alt="JMM Gestiones y Tecnologías" class="h-9 w-auto"></div><div id="strip" class="flex flex-wrap gap-2" aria-label="Estado actual por móvil"></div><div id="cloudChip" class="text-xs text-slate-400"></div></div>
   </header>
 
   <!-- PESTAÑAS -->
@@ -199,9 +205,12 @@
   </div>
 
   <footer class="text-center text-xs text-slate-500 pb-4 space-y-1">
+    <img src="icons/jmm-logo.png" alt="JMM" class="h-10 w-auto mx-auto mb-1">
+    <p class="tracking-widest text-slate-400">GESTIONES Y TECNOLOGÍAS</p>
     <p>Desarrollado por Maldonado Jorge Matias - Email: <a class="underline hover:text-emerald-400" href="mailto:Jorgematiasmaldonado@gmail.com">Jorgematiasmaldonado@gmail.com</a></p>
     <p>© 2026 Maldonado Jorge Matias. Esta aplicación es de su propiedad y autoría. Todos los derechos reservados: no se permite copiarla, modificarla ni redistribuirla sin su autorización.</p>
-    <p>Los datos que cargues se guardan solo en este navegador; no se envían a ningún servidor.</p>
+    <p class="solo-local">Los datos que cargues se guardan solo en este navegador; no se envían a ningún servidor.</p>
+    <p class="noprint">Para instalarla: en Android o PC tocá «Instalar app» (o el menú del navegador → Instalar); en iPhone, Compartir → «Agregar a pantalla de inicio».</p>
   </footer>
 </div>
 
@@ -212,7 +221,7 @@
 
 <div id="login" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 overflow-auto" style="background:#0a1020">
   <form id="loginForm" class="panel p-6 w-full max-w-sm space-y-3">
-    <img id="loginLogo" alt="ETAC" class="h-10 w-auto">
+    <div class="flex items-center justify-between"><img id="loginLogo" alt="ETAC" class="h-10 w-auto"><img src="icons/jmm-logo.png" alt="JMM" class="h-8 w-auto"></div>
     <h2 class="text-lg font-semibold">Automotores Punilla</h2>
     <p class="text-slate-400 text-sm">Ingresá con tu usuario para ver y cargar los controles de la flota.</p>
     <label class="flex flex-col gap-1 text-sm">Email<input id="loginMail" type="email" required autocomplete="username" class="inp"></label>
@@ -686,7 +695,7 @@ function renderServices(){
   llenarSelect($('svFMovil'), ms, 'Todos');
   const fm = $('svFMovil').value, L = Object.keys(SV).map(id => Object.assign({id}, SV[id])).filter(s => !fm || String(s.movil) === fm).sort((a, b) => b.fecha.localeCompare(a.fecha));
   $('svBody').innerHTML = L.map(s => `<tr><td class="whitespace-nowrap">${fmtFecha(s.fecha)}</td><td>${s.movil}</td><td class="num">${s.km != null ? fmtNum(s.km) : '—'}</td><td>${esc(s.tipo) || '—'}</td>
-    <td class="max-w-xs">${esc(s.detalle) || '—'}${s.taller ? '<br><span class="text-xs text-slate-400">' + esc(s.taller) + '</span>' : ''}</td>
+    <td class="max-w-xs">${esc(s.detalle) || '—'}${s.taller ? '<br><span class="text-xs text-slate-400">' + esc(s.taller) + '</span>' : ''}${(s.adj || []).map(a => `<br><button data-adj="${esc(a.id)}" data-nombre="${esc(a.name)}" class="underline text-xs text-emerald-300 hover:text-emerald-200">📎 ${esc(a.name)}</button>`).join('')}</td>
     <td class="whitespace-nowrap">${s.proxKm != null ? fmtNum(s.proxKm) + ' km' : ''}${s.proxKm != null && s.proxFecha ? '<br>' : ''}${s.proxFecha ? fmtFecha(s.proxFecha) : ''}${s.proxKm == null && !s.proxFecha ? '—' : ''}</td>
     <td class="whitespace-nowrap space-x-1"><button data-sv="editar" data-id="${esc(s.id)}" class="px-2 py-1 rounded border border-slate-600 hover:border-emerald-500 text-xs">Editar</button><button data-sv="borrar" data-id="${esc(s.id)}" class="px-2 py-1 rounded border border-slate-600 hover:!border-red-500 text-xs">Borrar</button></td></tr>`).join('')
     || '<tr><td colspan="7" class="text-slate-400">Todavía no hay services registrados.</td></tr>';
@@ -701,6 +710,11 @@ function abrirFormService(id, movilIni){
       ${campoF('Tipo', `<input name="tipo" list="dlSvTipos" value="${esc(s ? s.tipo : 'Service completo')}" maxlength="60" ${INP}><datalist id="dlSvTipos"><option>Service completo</option><option>Cambio de aceite y filtros</option><option>Frenos</option><option>Distribución</option><option>Cubiertas</option></datalist>`)}</div>
     ${campoF('Detalle de lo realizado', `<textarea name="detalle" rows="2" maxlength="400" ${INP}>${esc(s ? s.detalle : '')}</textarea>`)}
     <div class="grid grid-cols-2 gap-3">${campoF('Taller / quién lo hizo', `<input name="taller" maxlength="80" value="${esc(s ? s.taller : '')}" ${INP}>`)}${campoF('Costo (opcional)', `<input type="number" name="costo" min="0" step="any" value="${s && s.costo != null ? s.costo : ''}" ${INP}>`)}</div>
+    <div class="rounded-lg border border-slate-700 p-3 space-y-2"><p class="text-sm text-slate-200">Comprobante o recibo <span class="text-xs text-slate-400">(foto o PDF, hasta ${ADJ_CANT} archivos)</span></p>
+      ${s && (s.adj || []).length ? `<ul class="text-sm space-y-1">${s.adj.map(a => `<li class="flex items-center justify-between gap-2"><button type="button" data-adj="${esc(a.id)}" data-nombre="${esc(a.name)}" class="underline text-left text-slate-200 hover:text-emerald-400 truncate">📎 ${esc(a.name)} <span class="text-xs text-slate-400">(${tamTxt(a.size)})</span></button><label class="text-xs text-slate-400 whitespace-nowrap"><input type="checkbox" name="quitar" value="${esc(a.id)}" class="mr-1">Quitar</label></li>`).join('')}</ul>` : ''}
+      <div class="flex flex-wrap gap-2"><label class="px-3 py-1.5 rounded-lg border border-slate-600 hover:border-emerald-500 text-sm cursor-pointer">Elegir archivo<input type="file" name="adjuntos" accept="image/*,application/pdf" multiple class="hidden"></label>
+        <label class="px-3 py-1.5 rounded-lg border border-slate-600 hover:border-emerald-500 text-sm cursor-pointer">Sacar foto<input type="file" name="foto" accept="image/*" capture="environment" class="hidden"></label><span id="adjSel" class="text-xs text-slate-400 self-center"></span></div>
+      <p class="text-xs text-slate-500">Las fotos se reducen solas. ${enNube() ? 'Los PDF pueden pesar hasta 650 KB (si pesa más, sacale una foto).' : 'Los PDF pueden pesar hasta 8 MB.'}</p></div>
     <div class="rounded-lg border border-slate-700 p-3 space-y-2"><p class="text-sm text-slate-200">Próximo service <span class="text-xs text-slate-400">(se sugiere solo; podés cambiarlo. Avisa lo que ocurra primero)</span></p>
       <div class="grid grid-cols-2 gap-3">${campoF('A los (km)', `<input type="number" name="proxKm" min="0" step="1" value="${s ? (s.proxKm ?? '') : ''}" ${INP}>`)}${campoF('O en la fecha', `<input type="date" name="proxFecha" value="${s ? (s.proxFecha || '') : ''}" ${INP}>`)}</div></div>
     <div class="flex justify-end gap-2 pt-1"><button type="button" data-cerrar class="px-3 py-1.5 rounded-lg border border-slate-600 hover:border-emerald-500 text-sm">Cancelar</button>
@@ -724,7 +738,14 @@ async function guardarFormService(form){
   if (!r.fecha) throw new Error('Falta la fecha del service.');
   if (r.proxKm != null && r.proxKm <= km) throw new Error('El próximo service tiene que ser a más km que este.');
   if (r.proxFecha && r.proxFecha <= r.fecha) throw new Error('La fecha del próximo service tiene que ser posterior a este service.');
-  await setService(form.dataset.id || nuevoId('S'), r);
+  const id = form.dataset.id || nuevoId('S'), previos = (form.dataset.id && SV[id] && SV[id].adj) || [], quitar = f.getAll('quitar'), quedan = previos.filter(a => !quitar.includes(a.id));
+  const nuevos = [...f.getAll('adjuntos'), ...f.getAll('foto')].filter(x => x && x.size > 0);
+  if (quedan.length + nuevos.length > ADJ_CANT) throw new Error(`Se pueden adjuntar hasta ${ADJ_CANT} archivos por service.`);
+  const listos = []; for (const x of nuevos) listos.push(await prepararAdjunto(x));          // si algo falla, todavía no se guardó nada
+  for (const a of listos) await guardarAdjunto(a, {serviceId:id, movil:r.movil});
+  r.adj = quedan.concat(listos.map(a => ({id:a.id, name:a.name, type:a.type, size:a.size})));
+  await setService(id, r);
+  for (const aid of quitar) { try { await borrarAdjunto(aid); } catch (e) {} }
 }
 function abrirAjustes(){
   const c = SVCFG, I2 = 'class="inp text-sm text-slate-100 w-full" type="number" min="0" step="1"';
@@ -741,6 +762,59 @@ async function guardarAjustes(form){
   const c = {intervaloKm:n('intervaloKm', 10000), intervaloMeses:n('intervaloMeses', 12), avisoKm:parseInt(f.get('avisoKm'), 10) >= 0 ? parseInt(f.get('avisoKm'), 10) : 1000, avisoDias:parseInt(f.get('avisoDias'), 10) >= 0 ? parseInt(f.get('avisoDias'), 10) : 30, porMovil:{}};
   todosMoviles().forEach(m => { const k = parseInt(f.get('km_' + m), 10), me = parseInt(f.get('me_' + m), 10); if (k > 0 || me > 0) c.porMovil[m] = {intervaloKm:k > 0 ? k : null, intervaloMeses:me > 0 ? me : null}; });
   await guardarCfg(c);
+}
+
+/* ============ COMPROBANTES DE SERVICE (foto o PDF) ============
+   Local: se guardan en IndexedDB del navegador. Nube: colección "comprobantes" de Firestore (cada archivo un documento, hasta ~650 KB).
+   En el service queda solo la lista (id, nombre, tipo, tamaño) en el campo "adj". */
+const ADJ_MAX_NUBE = 650 * 1024, ADJ_MAX_LOCAL = 8 * 1024 * 1024, ADJ_CANT = 3;
+let _idb = null;
+function idb(){ return _idb || (_idb = new Promise((ok, no) => { const q = indexedDB.open('punilla_comprobantes', 1);
+  q.onupgradeneeded = () => q.result.createObjectStore('adj', {keyPath:'id'}); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); })); }
+async function idbOp(modo, fn){ const db = await idb(); return new Promise((ok, no) => { const t = db.transaction('adj', modo), r = fn(t.objectStore('adj')); t.oncomplete = () => ok(r && r.result); t.onerror = () => no(t.error); }); }
+const leerDataURL = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('No se pudo leer el archivo.')); r.readAsDataURL(f); });
+// Foto -> JPEG reducido (máx. 1600 px). Se baja la calidad hasta que entre en el límite
+async function comprimirImagen(file, max){
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('No se pudo abrir la imagen «' + file.name + '».')); i.src = url; });
+    let lado = 1600;
+    for (let intento = 0; intento < 6; intento++) {
+      const k = Math.min(1, lado / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+      for (const q of [.8, .65, .5]) { const d = c.toDataURL('image/jpeg', q); if (d.length * 3 / 4 <= max) return d; }
+      lado = Math.round(lado * .75);
+    }
+    throw new Error('La foto «' + file.name + '» es demasiado pesada.');
+  } finally { URL.revokeObjectURL(url); }
+}
+// Archivo elegido -> {id, name, type, size, data}; valida tipo y tamaño
+async function prepararAdjunto(file){
+  const max = enNube() ? ADJ_MAX_NUBE : ADJ_MAX_LOCAL, esPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name), esImg = /^image\//.test(file.type) || /\.(jpe?g|png|webp|heic)$/i.test(file.name);
+  if (!esPdf && !esImg) throw new Error('«' + file.name + '»: solo se aceptan fotos o PDF.');
+  let data, name = file.name;
+  if (esPdf) { if (file.size > max) throw new Error(`El PDF «${file.name}» pesa ${(file.size/1048576).toFixed(1)} MB y el máximo es ${(max/1048576).toFixed(1)} MB${enNube() ? '. Sacale una foto al comprobante o comprimí el PDF.' : '.'}`); data = await leerDataURL(file); }
+  else { data = await comprimirImagen(file, max); name = name.replace(/\.[^.]+$/, '') + '.jpg'; }
+  return {id:nuevoId('A'), name, type:esPdf ? 'application/pdf' : 'image/jpeg', size:Math.round(data.length * 3 / 4), data};
+}
+async function guardarAdjunto(a, s){            // a = salida de prepararAdjunto; s = {serviceId, movil}
+  if (enNube()) return nubeSet('comprobantes', a.id, {serviceId:s.serviceId, movil:s.movil, name:a.name, type:a.type, size:a.size, data:a.data});
+  return idbOp('readwrite', st => st.put({id:a.id, serviceId:s.serviceId, name:a.name, type:a.type, size:a.size, data:a.data}));
+}
+async function borrarAdjunto(id){ return enNube() ? nubeDel('comprobantes', id) : idbOp('readwrite', st => st.delete(id)); }
+async function leerAdjunto(id){
+  if (enNube()) { const d = await fbDb.collection('comprobantes').doc(id).get(); return d.exists ? d.data() : null; }
+  return idbOp('readonly', st => st.get(id));
+}
+const tamTxt = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+async function verAdjunto(id, nombre){
+  let a; try { a = await leerAdjunto(id); } catch (e) { return aviso('No se pudo abrir el comprobante: ' + errMsg(e)); }
+  if (!a) return aviso('El comprobante «' + (nombre || '') + '» no está en este dispositivo.');
+  if (a.type === 'application/pdf') {
+    const blob = await (await fetch(a.data)).blob(), u = URL.createObjectURL(blob);
+    const w = window.open(u, '_blank'); if (!w) { const l = document.createElement('a'); l.href = u; l.download = a.name; l.click(); }
+    setTimeout(() => URL.revokeObjectURL(u), 120000);
+  } else abrirModal(a.name, `<img src="${a.data}" alt="Comprobante" class="max-w-full rounded-lg mx-auto"><div class="text-center mt-3"><a href="${a.data}" download="${esc(a.name)}" class="underline text-sm text-slate-300 hover:text-emerald-400">Descargar</a></div>`);
 }
 
 /* ---- Ventana emergente, pestañas y eventos de los módulos ---- */
@@ -1211,11 +1285,12 @@ document.addEventListener('click', e => {
   const ir = e.target.closest('[data-ir]'); if (ir) return irVista(ir.dataset.ir);
   if (e.target.closest('[data-cerrar]') || e.target === $('modal')) return cerrarModal();
   const ba = e.target.closest('#alBody [data-act]'); if (ba) { const g = alertaPorClave(ba.dataset.key); if (g) accionAlerta(ba.dataset.act, g); return; }
+  const ad = e.target.closest('[data-adj]'); if (ad) return verAdjunto(ad.dataset.adj, ad.dataset.nombre);
   const bs = e.target.closest('[data-sv]'); if (bs) {
     const id = bs.dataset.id, a = bs.dataset.sv;
     if (a === 'nuevo') abrirFormService(null, bs.dataset.movil);
     else if (a === 'editar') abrirFormService(id);
-    else if (a === 'borrar' && SV[id] && confirm(`¿Borrar el service del ${fmtFecha(SV[id].fecha)} del móvil ${SV[id].movil}?`)) delService(id).then(render).catch(err => aviso('No se pudo borrar: ' + errMsg(err)));
+    else if (a === 'borrar' && SV[id] && confirm(`¿Borrar el service del ${fmtFecha(SV[id].fecha)} del móvil ${SV[id].movil}?`)) Promise.all((SV[id].adj || []).map(a => borrarAdjunto(a.id).catch(() => {}))).then(() => delService(id)).then(render).catch(err => aviso('No se pudo borrar: ' + errMsg(err)));
   }
 });
 $('alNueva').onclick = () => abrirFormAlerta(null);
@@ -1223,6 +1298,7 @@ $('svNuevo').onclick = () => abrirFormService(null);
 $('svAjustes').onclick = abrirAjustes;
 ['alEstado','alMovil','alTipo'].forEach(id => $(id).addEventListener('change', renderAlertasMod)); $('alBuscar').addEventListener('input', renderAlertasMod);
 $('svFMovil').addEventListener('change', renderServices);
+$('modalBody').addEventListener('change', e => { if (e.target.type === 'file') { const n = (e.target.form.adjuntos.files.length) + (e.target.form.foto.files.length); const s = $('adjSel'); if (s) s.textContent = n ? n + (n === 1 ? ' archivo elegido' : ' archivos elegidos') : ''; } });
 $('modalBody').addEventListener('input', e => { const f = e.target.form; if (!f || f.dataset.form !== 'service') return;
   if (e.target.name === 'proxKm' || e.target.name === 'proxFecha') e.target.dataset.man = '1'; else if (['km', 'fecha'].includes(e.target.name)) sugerirProximo(f); });
 $('modalBody').addEventListener('change', e => { const f = e.target.form; if (f && f.dataset.form === 'service' && e.target.name === 'movil') sugerirProximo(f, 'movil'); });
@@ -1259,6 +1335,12 @@ $('demo').onclick = () => {
   rebuild(); setData(`Datos de ejemplo: ${DATA.length} registros (no son reales y no se guardan)`);
 };
 
+// App instalable (PWA): botón "Instalar app" cuando el navegador lo permite + service worker para abrirla sin conexión
+let instalarEv = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalarEv = e; $('instalar').classList.remove('hidden'); });
+window.addEventListener('appinstalled', () => { instalarEv = null; $('instalar').classList.add('hidden'); });
+$('instalar').onclick = async () => { if (!instalarEv) return; instalarEv.prompt(); await instalarEv.userChoice.catch(() => {}); instalarEv = null; $('instalar').classList.add('hidden'); };
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 Chart.defaults.color = '#94a3b8'; Chart.defaults.borderColor = '#1d2b4a';
 // ---- Arranque
 document.querySelectorAll('.solo-local').forEach(el => el.classList.toggle('hidden', CLOUD));

@@ -51,6 +51,17 @@ service cloud.firestore {
       allow delete: if esEditor();
     }
 
+    // Comprobantes de services (foto o PDF en base64, un documento por archivo)
+    match /comprobantes/{id} {
+      allow read: if esLector();
+      allow create, update: if esEditor()
+          && request.resource.data.serviceId is string
+          && request.resource.data.data is string
+          && request.resource.data.size is number
+          && request.resource.data.size <= 700000;
+      allow delete: if esEditor();
+    }
+
     // Ajustes de services (intervalos y cuándo avisar): un solo documento "servicios"
     match /config/{id} {
       allow read: if esLector();
