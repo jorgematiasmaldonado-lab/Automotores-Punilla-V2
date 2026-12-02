@@ -43,7 +43,7 @@ Con Firebase, todos los usuarios con permiso ven y cargan los mismos datos, y lo
 
 ## Datos útiles
 - Los datos viven en la colección `controles` (un documento por control, con las mismas columnas del Excel).
-- Las alertas que se tildan como solucionadas viven en la colección `resueltas` (un documento por móvil y tipo de alerta). Las reglas de `firestore.rules` ya la contemplan.
+- Las alertas solucionadas, borradas y cargadas a mano viven en la colección `alertas`; los services en `services`; y los intervalos/avisos en `config` (documento `servicios`). Las reglas de `firestore.rules` ya contemplan las tres: tenés que volver a pegarlas en Firestore → Reglas → Publicar.
 - El botón **Descargar Excel** genera el historial completo con el formato de la hoja "Control móviles".
 - El plan gratuito (Spark) alcanza de sobra para este uso (límite de 50.000 lecturas por día).
 - Si un usuario ve el mensaje "no tiene permiso", su email no está en las listas de `firestore.rules`.

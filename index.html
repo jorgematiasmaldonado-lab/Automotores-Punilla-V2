@@ -65,6 +65,16 @@
     <div class="flex flex-col items-end gap-2"><div id="strip" class="flex flex-wrap gap-2" aria-label="Estado actual por móvil"></div><div id="cloudChip" class="text-xs text-slate-400"></div></div>
   </header>
 
+  <!-- PESTAÑAS -->
+  <nav class="flex gap-1 border-b border-slate-700 text-sm noprint" aria-label="Secciones">
+    <button data-vista="panel" class="px-4 py-2 border-b-2 border-emerald-500 text-emerald-300 font-semibold">Panel</button>
+    <button data-vista="alertas" class="px-4 py-2 border-b-2 border-transparent hover:text-emerald-300 font-semibold">Historial de alertas</button>
+    <button data-vista="services" class="px-4 py-2 border-b-2 border-transparent hover:text-emerald-300 font-semibold">Services</button>
+  </nav>
+
+  <div data-vista="panel" class="space-y-5">
+  <div id="svRecord"></div>
+
   <!-- 1. CARGA DE ARCHIVOS -->
   <section class="panel p-4">
     <label id="drop" for="file" class="block cursor-pointer rounded-lg border-2 border-dashed border-slate-600 hover:border-emerald-500 p-6 text-center transition-colors">
@@ -157,6 +167,36 @@
       </div>
     </div>
   </section>
+  </div>
+
+  <!-- HISTORIAL DE ALERTAS -->
+  <div data-vista="alertas" class="hidden space-y-4">
+    <section class="panel p-4 space-y-3">
+      <div class="flex flex-wrap items-end justify-between gap-3"><div><h2 class="font-semibold text-base">Historial de alertas</h2><p id="alResumen" class="text-slate-400 text-sm"></p></div>
+        <button id="alNueva" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm">+ Nueva alerta</button></div>
+      <div class="flex flex-wrap gap-3 items-end text-sm">
+        <label class="flex flex-col gap-1">Estado<select id="alEstado"><option value="visibles">Activas y solucionadas</option><option value="activa">Activas</option><option value="solucionada">Solucionadas</option><option value="descartada">Borradas</option><option value="todas">Todas</option></select></label>
+        <label class="flex flex-col gap-1">Móvil<select id="alMovil"></select></label>
+        <label class="flex flex-col gap-1">Tipo<select id="alTipo"></select></label>
+        <label class="flex flex-col gap-1">Buscar<input id="alBuscar" placeholder="texto…" class="inp"></label></div>
+      <div class="overflow-auto scroll max-h-[70vh]"><table class="w-full text-sm"><thead><tr><th>Móvil</th><th>Tipo</th><th>Descripción</th><th>Reportes</th><th>Estado</th><th>Solución</th><th>Acciones</th></tr></thead><tbody id="alBody"></tbody></table></div>
+      <p class="text-xs text-slate-400">«Borrar» oculta la alerta (se puede restaurar) y no toca los controles originales. Si el problema se vuelve a reportar después, reaparece como activa.</p>
+      <datalist id="dlTipos"></datalist>
+    </section>
+  </div>
+
+  <!-- SERVICES -->
+  <div data-vista="services" class="hidden space-y-4">
+    <section class="panel p-4 space-y-3">
+      <div class="flex flex-wrap items-end justify-between gap-3"><div><h2 class="font-semibold text-base">Services de la flota</h2><p class="text-slate-400 text-sm">El próximo service se calcula por kilometraje o por fecha, lo que ocurra primero.</p></div>
+        <div class="flex gap-2"><button id="svAjustes" class="px-3 py-1.5 rounded-lg border border-slate-600 hover:border-emerald-500 text-sm">Ajustes</button><button id="svNuevo" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm">+ Registrar service</button></div></div>
+      <div class="overflow-auto scroll"><table class="w-full text-sm"><thead><tr><th>Móvil</th><th>Último service</th><th>Km actual</th><th>Próximo</th><th>Situación</th><th>Estado</th><th></th></tr></thead><tbody id="svEstado"></tbody></table></div>
+    </section>
+    <section class="panel p-4 space-y-3">
+      <div class="flex flex-wrap items-end justify-between gap-3"><h2 class="font-semibold">Historial de services</h2><label class="flex flex-col gap-1 text-sm">Móvil<select id="svFMovil"></select></label></div>
+      <div class="overflow-auto scroll max-h-[60vh]"><table class="w-full text-sm"><thead><tr><th>Fecha</th><th>Móvil</th><th>Km</th><th>Tipo</th><th>Detalle</th><th>Próximo</th><th></th></tr></thead><tbody id="svBody"></tbody></table></div>
+    </section>
+  </div>
 
   <footer class="text-center text-xs text-slate-500 pb-4 space-y-1">
     <p>Desarrollado por Maldonado Jorge Matias - Email: <a class="underline hover:text-emerald-400" href="mailto:Jorgematiasmaldonado@gmail.com">Jorgematiasmaldonado@gmail.com</a></p>
@@ -166,6 +206,10 @@
 </div>
 
 <!-- Inicio de sesión (solo aparece si Firebase está configurado) -->
+<div id="modal" class="hidden fixed inset-0 z-40 flex items-start justify-center p-4 overflow-auto noprint" style="background:rgba(5,9,20,.8)">
+  <div class="panel p-5 w-full max-w-lg mt-8"><div class="flex justify-between items-center mb-3"><h2 id="modalTit" class="font-semibold text-lg"></h2><button data-cerrar class="text-slate-400 hover:text-white text-xl leading-none" aria-label="Cerrar">×</button></div><div id="modalBody"></div></div>
+</div>
+
 <div id="login" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 overflow-auto" style="background:#0a1020">
   <form id="loginForm" class="panel p-6 w-full max-w-sm space-y-3">
     <img id="loginLogo" alt="ETAC" class="h-10 w-auto">
@@ -430,15 +474,31 @@ function kmPorPeriodo(rows, modo){
 // Último estado conocido de cada móvil (sobre los datos filtrados)
 function ultimoEstado(rows){ const u = {}; sortAsc(rows).forEach(r => { if (r.estado !== 'sd') u[r.movil] = r; }); return u; }
 
-/* ============ ALERTAS CRÍTICAS: agrupar por móvil y tipo, y marcar como solucionadas ============ */
+/* ============ ALERTAS CRÍTICAS: agrupar por móvil y tipo, y administrarlas ============ */
 const LS_RES = 'punilla_resueltas_v1';
-// RES = alertas solucionadas: clave -> { movil, tipo, hasta:'AAAA-MM-DD' (último reporte que quedó cubierto), nota, en, por }
-// Una alerta vuelve a aparecer sola si después de "hasta" se reporta de nuevo el mismo problema en ese móvil.
+// RES = fichas de alertas, o sea lo que el usuario hizo con cada una. clave -> {
+//   movil, tipo, estado:'activa'|'solucionada'|'descartada', hasta:'AAAA-MM-DD' (último reporte cubierto), nota, en (ISO), por,
+//   desc (descripción editada), descHasta, manual:true (alerta cargada a mano), fecha (detección de las manuales) }
+// Una alerta solucionada o borrada vuelve a aparecer sola si después de "hasta" se reporta de nuevo el mismo problema en ese móvil.
 let RES = {};
 const keyAlerta = (m, t) => m + '_' + norm(t).replace(/[^a-z0-9]+/g, '-');
+const nuevoId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const ahoraISO = () => new Date().toISOString();
+const enNube = () => CLOUD && !DEMO;
 function cargarResLocal(){ try { RES = JSON.parse(localStorage.getItem(LS_RES) || '{}') || {}; } catch (e) { RES = {}; } }
 function persistirRes(){ if (DEMO || CLOUD) return; try { localStorage.setItem(LS_RES, JSON.stringify(RES)); } catch (e) {} }
 const fechaLocal = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); };
+
+// Escritura en la nube (Firestore) con quién lo hizo; los valores undefined se descartan
+async function nubeSet(col, id, d){
+  if (!USER) throw new Error('Iniciá sesión para guardar.');
+  const x = {}; Object.keys(d).forEach(k => { if (d[k] !== undefined) x[k] = d[k]; }); x.por = USER.email || '';
+  await fbDb.collection(col).doc(id).set(x);
+}
+async function nubeDel(col, id){ if (!USER) throw new Error('Iniciá sesión para guardar.'); await fbDb.collection(col).doc(id).delete(); }
+async function setAlerta(key, r){ if (enNube()) return nubeSet('alertas', key, r); RES[key] = Object.assign({}, r, {por:r.por || ''}); persistirRes(); }
+async function delAlerta(key){ if (enNube()) return nubeDel('alertas', key); delete RES[key]; persistirRes(); }
+
 // Une los reportes repetidos de un mismo problema (ej.: "445 · Cuesta arrancar" reportado 37 veces) en una sola alerta
 function gruposAlerta(rows){
   const g = new Map();
@@ -447,23 +507,249 @@ function gruposAlerta(rows){
     const x = g.get(k); x.n++; x.ultima = r.fecha; x.texto = r.obs || r.luces; }));
   return [...g.values()];
 }
-const alertaResuelta = g => { const r = RES[g.key]; return !!r && r.hasta >= g.ultima; };
-const ultimaFechaAlerta = (movil, tipo) => DATA.reduce((a, r) => (r.movil === movil && r.fecha > a && alertHits(r).includes(tipo)) ? r.fecha : a, '');
-async function resolverAlerta(movil, tipo, nota){
-  const key = keyAlerta(movil, tipo), r = { movil, tipo, hasta:ultimaFechaAlerta(movil, tipo), nota:nota || '', en:new Date().toISOString() };
-  if (CLOUD && !DEMO) { if (!USER) throw new Error('Iniciá sesión para guardar.'); await fbDb.collection('resueltas').doc(key).set(Object.assign({}, r, {por:USER.email || ''})); return; }
-  RES[key] = Object.assign(r, {por:''}); persistirRes();
+function estadoAlerta(g){
+  const r = RES[g.key]; if (!r) return 'activa';
+  const est = r.estado || 'solucionada';                 // las fichas viejas (sin estado) eran "solucionadas"
+  if (est === 'activa' || g.manual) return est;
+  return r.hasta >= g.ultima ? est : 'activa';           // si se reporta de nuevo después, reaparece
 }
-async function reabrirAlerta(movil, tipo){
-  const key = keyAlerta(movil, tipo);
-  if (CLOUD && !DEMO) { if (!USER) throw new Error('Iniciá sesión para guardar.'); await fbDb.collection('resueltas').doc(key).delete(); return; }
-  delete RES[key]; persistirRes();
+// Todas las alertas: las automáticas (salen de los controles de "rows") más las cargadas a mano
+function itemsAlertas(rows){
+  const out = gruposAlerta(rows).map(g => { const r = RES[g.key]; g.manual = false; g.ov = r || null; g.texto0 = g.texto;
+    if (r && r.desc && r.descHasta >= g.ultima) g.texto = r.desc; g.estado = estadoAlerta(g); return g; });
+  Object.keys(RES).filter(k => RES[k].manual).forEach(k => { const r = RES[k];
+    const g = {key:k, movil:String(r.movil), tipo:r.tipo, n:1, primera:r.fecha, ultima:r.fecha, texto:r.desc || '', texto0:'', manual:true, ov:r}; g.estado = estadoAlerta(g); out.push(g); });
+  return out;
+}
+const ultimaFechaAlerta = (movil, tipo) => DATA.reduce((a, r) => (r.movil === movil && r.fecha > a && alertHits(r).includes(tipo)) ? r.fecha : a, '');
+const alertaPorClave = key => itemsAlertas(DATA).find(x => x.key === key);
+
+async function resolverAlerta(g, nota){
+  const r = Object.assign({}, RES[g.key] || {}, {movil:g.movil, tipo:g.tipo, estado:'solucionada', nota:nota || '', en:ahoraISO()});
+  if (!g.manual) r.hasta = ultimaFechaAlerta(g.movil, g.tipo) || g.ultima;
+  return setAlerta(g.key, r);
+}
+async function descartarAlerta(g){                       // "borrar": se oculta, no toca los controles originales
+  const r = Object.assign({}, RES[g.key] || {}, {movil:g.movil, tipo:g.tipo, estado:'descartada', en:ahoraISO()});
+  if (!g.manual) r.hasta = ultimaFechaAlerta(g.movil, g.tipo) || g.ultima;
+  return setAlerta(g.key, r);
+}
+async function reabrirAlerta(g){
+  const r = RES[g.key]; if (!r) return;
+  if (!g.manual && !(r.desc && r.descHasta >= g.ultima)) return delAlerta(g.key);     // sin ediciones: se borra la ficha
+  return setAlerta(g.key, Object.assign({}, r, {estado:'activa', hasta:undefined, nota:'', en:undefined}));
 }
 // Texto para el informe: "Bieleta (activa)" o "Bieleta (solucionada el 02/11/2026)"
 function etiquetaAlerta(m, tipo, ult){
-  const k = keyAlerta(m, tipo), r = RES[k];
-  return esc(tipo) + (alertaResuelta({key:k, ultima:ult}) ? ' (solucionada' + (r.en ? ' el ' + fmtFecha(fechaLocal(r.en)) : '') + ')' : ' (activa)');
+  const k = keyAlerta(m, tipo), r = RES[k], est = estadoAlerta({key:k, ultima:ult, manual:false});
+  return esc(tipo) + (est === 'solucionada' ? ' (solucionada' + (r && r.en ? ' el ' + fmtFecha(fechaLocal(r.en)) : '') + ')' : ' (activa)');
 }
+
+/* ---- Módulo "Historial de alertas" ---- */
+const BADGE_AL = {activa:'bg-red-500/15 text-red-300 border-red-500/50', solucionada:'bg-emerald-500/15 text-emerald-300 border-emerald-500/50', descartada:'bg-slate-500/15 text-slate-300 border-slate-500/50'};
+const NOM_AL = {activa:'Activa', solucionada:'Solucionada', descartada:'Borrada'};
+function llenarSelect(sel, valores, todos){ const cur = sel.value; sel.innerHTML = `<option value="">${todos}</option>` + valores.map(v => `<option>${esc(v)}</option>`).join(''); sel.value = valores.includes(cur) ? cur : ''; }
+function renderAlertasMod(){
+  const todos = itemsAlertas(DATA), cnt = e => todos.filter(g => g.estado === e).length;
+  $('alResumen').textContent = `${cnt('activa')} activas · ${cnt('solucionada')} solucionadas · ${cnt('descartada')} borradas`;
+  llenarSelect($('alMovil'), todosMoviles(), 'Todos');
+  llenarSelect($('alTipo'), [...new Set([...KEYWORDS.map(k => k[0]), ...todos.map(g => g.tipo)])].sort(), 'Todos');
+  $('dlTipos').innerHTML = [...new Set([...KEYWORDS.map(k => k[0]), ...todos.map(g => g.tipo), 'Golpe', 'Luz quemada', 'Falla eléctrica'])].map(t => `<option value="${esc(t)}">`).join('');
+  const fe = $('alEstado').value, fm = $('alMovil').value, ft = $('alTipo').value, q = norm($('alBuscar').value);
+  const L = todos.filter(g => (fe === 'todas' || (fe === 'visibles' ? g.estado !== 'descartada' : g.estado === fe)) && (!fm || g.movil === fm) && (!ft || g.tipo === ft)
+      && (!q || norm([g.movil, g.tipo, g.texto, g.ov && g.ov.nota].join(' ')).includes(q))).sort((a, b) => b.ultima.localeCompare(a.ultima));
+  const btn = (act, key, txt, cls) => `<button data-act="${act}" data-key="${esc(key)}" class="px-2 py-1 rounded border border-slate-600 hover:border-emerald-500 text-xs ${cls || ''}">${txt}</button>`;
+  $('alBody').innerHTML = L.map(g => { const r = g.ov || {};
+    const acc = [g.estado === 'activa' ? btn('solucionar', g.key, 'Solucionar') : btn('reabrir', g.key, g.estado === 'descartada' ? 'Restaurar' : 'Reabrir'), btn('editar', g.key, 'Editar'),
+      (g.estado !== 'descartada' || g.manual) ? btn('borrar', g.key, 'Borrar', 'hover:!border-red-500') : ''].join(' ');
+    return `<tr><td>${g.movil}</td><td>${esc(g.tipo)}${g.manual ? '<br><span class="text-xs text-slate-400">cargada a mano</span>' : ''}</td><td class="max-w-xs">${esc(g.texto)}</td>
+      <td class="whitespace-nowrap">${g.manual ? 'Detectada el ' + fmtFecha(g.ultima) : g.n + (g.n === 1 ? ' reporte' : ' reportes') + '<br><span class="text-xs text-slate-400">' + fmtFecha(g.primera) + (g.primera === g.ultima ? '' : ' al ' + fmtFecha(g.ultima)) + '</span>'}</td>
+      <td><span class="px-2 py-0.5 rounded-full border text-xs ${BADGE_AL[g.estado]}">${NOM_AL[g.estado]}</span></td>
+      <td class="text-xs text-slate-300">${g.estado === 'activa' ? '—' : (r.en ? fmtFecha(fechaLocal(r.en)) : '') + (r.por ? ' · ' + esc(r.por) : '') + (r.nota ? '<br>' + esc(r.nota) : '')}</td>
+      <td class="whitespace-nowrap space-x-1">${acc}</td></tr>`; }).join('') || '<tr><td colspan="7" class="text-slate-400">No hay alertas con esos filtros.</td></tr>';
+}
+async function accionAlerta(act, g){
+  try {
+    if (act === 'editar') { abrirFormAlerta(g); return; }
+    if (act === 'solucionar') { const nota = prompt(`Alerta «${g.tipo}» del móvil ${g.movil}.\n¿Qué se hizo para solucionarla? (opcional)`, ''); if (nota === null) return; await resolverAlerta(g, nota.trim()); }
+    else if (act === 'reabrir') await reabrirAlerta(g);
+    else if (act === 'borrar') {
+      if (g.manual) { if (!confirm(`¿Eliminar la alerta «${g.tipo}» del móvil ${g.movil}? No se puede deshacer.`)) return; await delAlerta(g.key); }
+      else { if (!confirm(`¿Borrar la alerta «${g.tipo}» del móvil ${g.movil}?\nSe oculta del panel y del historial (se puede restaurar). Los controles originales no se tocan.`)) return; await descartarAlerta(g); }
+    }
+    render();
+  } catch (err) { aviso('No se pudo completar la acción: ' + errMsg(err)); }
+}
+function abrirFormAlerta(g){                              // g = null -> alerta nueva (a mano)
+  const man = !g || g.manual, r = (g && g.ov) || {}, est = g ? g.estado : 'activa';
+  const campo = (l, h) => `<label class="flex flex-col gap-1 text-xs text-slate-400">${l}${h}</label>`, I = 'class="inp text-sm text-slate-100 w-full"';
+  abrirModal(g ? 'Editar alerta' : 'Nueva alerta', `<form data-form="alerta" data-key="${g ? esc(g.key) : ''}" class="space-y-3">
+    ${man ? `<div class="grid grid-cols-2 gap-3">${campo('Móvil', `<select name="movil" ${I}>${todosMoviles().map(m => `<option ${m === (g ? g.movil : '') ? 'selected' : ''}>${m}</option>`).join('')}</select>`)}
+      ${campo('Fecha de detección', `<input type="date" name="fecha" value="${esc(g ? g.ultima : hoyISO())}" required ${I}>`)}</div>
+      ${campo('Tipo de alerta', `<input name="tipo" list="dlTipos" value="${esc(g ? g.tipo : '')}" required maxlength="60" ${I}>`)}`
+      : `<p class="text-sm text-slate-200"><b>Móvil ${g.movil} · ${esc(g.tipo)}</b><br><span class="text-xs text-slate-400">${g.n} reporte(s) en los controles, del ${fmtFecha(g.primera)} al ${fmtFecha(g.ultima)}</span></p>`}
+    ${campo('Descripción', `<textarea name="desc" rows="3" ${I}>${esc(g ? g.texto : '')}</textarea>`)}
+    <div class="grid grid-cols-2 gap-3">${campo('Estado', `<select name="estado" ${I}>${['activa','solucionada','descartada'].map(e => `<option value="${e}" ${e === est ? 'selected' : ''}>${e === 'descartada' ? 'Borrada (descartada)' : NOM_AL[e]}</option>`).join('')}</select>`)}
+      ${campo('Fecha de solución', `<input type="date" name="en" value="${esc(r.en ? fechaLocal(r.en) : '')}" ${I}>`)}</div>
+    ${campo('Nota de la solución', `<input name="nota" value="${esc(r.nota || '')}" maxlength="200" ${I}>`)}
+    <div class="flex justify-end gap-2 pt-1"><button type="button" data-cerrar class="px-3 py-1.5 rounded-lg border border-slate-600 hover:border-emerald-500 text-sm">Cancelar</button>
+      <button class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm">Guardar</button></div></form>`);
+}
+async function guardarFormAlerta(form){
+  const f = new FormData(form), key = form.dataset.key, g = key ? alertaPorClave(key) : null, man = !g || g.manual;
+  const estado = f.get('estado'), nota = String(f.get('nota') || '').trim(), desc = String(f.get('desc') || '').trim(), enF = f.get('en');
+  const en = enF ? new Date(enF + 'T12:00:00').toISOString() : ahoraISO();
+  let r;
+  if (man) {
+    if (!String(f.get('tipo') || '').trim()) throw new Error('Falta el tipo de alerta.');
+    r = {manual:true, movil:String(f.get('movil')), tipo:String(f.get('tipo')).trim(), fecha:f.get('fecha'), desc, estado};
+  } else {
+    r = {movil:g.movil, tipo:g.tipo, estado};
+    if (desc && desc !== g.texto0) { r.desc = desc; r.descHasta = g.ultima; }                   // solo se guarda si la cambió
+    if (estado === 'activa' && !r.desc) { await delAlerta(g.key); return; }                    // activa y sin ediciones: no hace falta ficha
+    if (estado !== 'activa') r.hasta = ultimaFechaAlerta(g.movil, g.tipo) || g.ultima;
+  }
+  if (estado !== 'activa') { r.nota = nota; r.en = en; } else if (nota) r.nota = nota;
+  await setAlerta(g ? g.key : nuevoId('M'), r);
+}
+
+/* ============ SERVICES: registro y cálculo del próximo (lo que ocurra primero: km o fecha) ============ */
+const LS_SV = 'punilla_services_v1';
+const CFG_DEF = {intervaloKm:10000, intervaloMeses:12, avisoKm:1000, avisoDias:30, porMovil:{}};
+let SV = {};                                   // id -> {movil, fecha, km, tipo, detalle, taller, costo, proxKm, proxFecha}
+let SVCFG = JSON.parse(JSON.stringify(CFG_DEF));
+const todosMoviles = () => [...new Set([...MOVILES, ...DATA.map(r => r.movil), ...Object.values(SV).map(s => String(s.movil))])].sort();
+function aviso(m){ $('status').textContent = m; }
+function cargarSvLocal(){ try { const d = JSON.parse(localStorage.getItem(LS_SV) || '{}') || {}; SV = d.items || {}; SVCFG = Object.assign(JSON.parse(JSON.stringify(CFG_DEF)), d.cfg || {}); } catch (e) {} }
+function persistirSv(){ if (DEMO || CLOUD) return; try { localStorage.setItem(LS_SV, JSON.stringify({items:SV, cfg:SVCFG})); } catch (e) {} }
+async function setService(id, r){ if (enNube()) return nubeSet('services', id, r); SV[id] = r; persistirSv(); }
+async function delService(id){ if (enNube()) return nubeDel('services', id); delete SV[id]; persistirSv(); }
+async function guardarCfg(c){ if (enNube()) return nubeSet('config', 'servicios', c); SVCFG = c; persistirSv(); }
+const cfgDe = m => { const o = (SVCFG.porMovil || {})[m] || {}; return {intervaloKm:+o.intervaloKm || +SVCFG.intervaloKm, intervaloMeses:+o.intervaloMeses || +SVCFG.intervaloMeses}; };
+function sumarMeses(iso, n){ const [y, m, d] = iso.split('-').map(Number), t = new Date(Date.UTC(y, m - 1 + n, 1)), ult = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), Math.min(d, ult))).toISOString().slice(0, 10); }
+const sumarDias = (iso, n) => new Date(new Date(iso + 'T00:00:00Z').getTime() + n * 864e5).toISOString().slice(0, 10);
+
+// Último km conocido del móvil (según los controles diarios) y ritmo de uso (km/día en los últimos 30 días)
+function kmActualDe(m){
+  const rs = sortAsc(DATA.filter(r => r.movil === m && r.km != null)); if (!rs.length) return null;
+  const u = rs[rs.length - 1], desde = sumarDias(u.fecha, -30), v = rs.filter(r => r.fecha >= desde), a = v[0];
+  const dias = diasEntre(a.fecha, u.fecha), ritmo = dias >= 5 && u.km > a.km ? (u.km - a.km) / dias : null;
+  return {km:u.km, fecha:u.fecha, ritmo};
+}
+const servicesDe = m => Object.keys(SV).map(id => Object.assign({id}, SV[id])).filter(s => String(s.movil) === m).sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.km || 0) - (a.km || 0));
+// Estado del próximo service de un móvil: 'sin' | 'ok' | 'cerca' | 'vencido'
+function estadoService(m){
+  const ult = servicesDe(m)[0], act = kmActualDe(m), hoy = hoyISO(), e = {movil:m, ult, act, estado:'sin'};
+  if (!ult) return e;
+  const kmRest = (ult.proxKm != null && act) ? ult.proxKm - act.km : null, diasRest = ult.proxFecha ? diasEntre(hoy, ult.proxFecha) : null;
+  e.kmRest = kmRest; e.diasRest = diasRest;
+  const venc = (kmRest != null && kmRest <= 0) || (diasRest != null && diasRest <= 0);
+  const cerca = (kmRest != null && kmRest <= SVCFG.avisoKm) || (diasRest != null && diasRest <= SVCFG.avisoDias);
+  e.estado = venc ? 'vencido' : cerca ? 'cerca' : 'ok';
+  e.motivo = [];                                            // qué lo dispara (km, fecha o ambos)
+  if (kmRest != null && (kmRest <= 0 || kmRest <= SVCFG.avisoKm)) e.motivo.push('km');
+  if (diasRest != null && (diasRest <= 0 || diasRest <= SVCFG.avisoDias)) e.motivo.push('fecha');
+  if (kmRest != null && kmRest > 0 && act && act.ritmo) e.estimada = sumarDias(act.fecha, Math.round(kmRest / act.ritmo));   // fecha en que se llegaría al km
+  return e;
+}
+const textoFaltan = e => { const p = [];
+  if (e.kmRest != null) p.push(e.kmRest <= 0 ? `pasado por ${fmtNum(-e.kmRest)} km` : `faltan ${fmtNum(e.kmRest)} km`);
+  if (e.diasRest != null) p.push(e.diasRest < 0 ? `vencido hace ${-e.diasRest} días` : e.diasRest === 0 ? 'vence hoy' : `faltan ${e.diasRest} días`);
+  return p.join(' · '); };
+const BADGE_SV = {ok:'bg-emerald-500/15 text-emerald-300 border-emerald-500/50', cerca:'bg-amber-500/15 text-amber-300 border-amber-500/50', vencido:'bg-red-500/15 text-red-300 border-red-500/50', sin:'bg-slate-500/15 text-slate-300 border-slate-500/50'};
+const NOM_SV = {ok:'Al día', cerca:'Próximo', vencido:'Vencido', sin:'Sin registro'};
+
+// Recordatorio en el panel principal: solo muestra los móviles que necesitan atención
+function renderRecordatorio(){
+  const L = MOVILES.concat(todosMoviles().filter(m => !MOVILES.includes(m))).map(estadoService), pend = L.filter(e => e.estado === 'vencido' || e.estado === 'cerca').sort((a, b) => (a.estado === 'vencido' ? 0 : 1) - (b.estado === 'vencido' ? 0 : 1));
+  const sin = L.filter(e => e.estado === 'sin').map(e => e.movil), box = $('svRecord');
+  if (!DATA.length && !Object.keys(SV).length) { box.innerHTML = ''; return; }
+  const hay = pend.length;
+  box.innerHTML = `<div class="panel p-4 border-l-4 ${pend.some(e => e.estado === 'vencido') ? '!border-l-red-500' : hay ? '!border-l-amber-500' : '!border-l-emerald-500'}">
+    <div class="flex flex-wrap items-center justify-between gap-2"><h2 class="font-semibold">Próximos services</h2><button data-ir="services" class="text-sm underline text-slate-300 hover:text-emerald-400">Ver / registrar services</button></div>
+    ${hay ? `<ul class="mt-2 space-y-1 text-sm">${pend.map(e => `<li class="flex flex-wrap gap-x-2 items-center"><span class="px-2 py-0.5 rounded-full border text-xs ${BADGE_SV[e.estado]}">${e.estado === 'vencido' ? 'Vencido' : 'Cerca'}</span><b>Móvil ${e.movil}</b><span class="text-slate-300">${textoFaltan(e)}</span><span class="text-xs text-slate-400">(próximo: ${e.ult.proxKm != null ? fmtNum(e.ult.proxKm) + ' km' : ''}${e.ult.proxKm != null && e.ult.proxFecha ? ' o ' : ''}${e.ult.proxFecha ? fmtFecha(e.ult.proxFecha) : ''})</span></li>`).join('')}</ul>`
+      : `<p class="mt-1 text-sm text-emerald-300">${L.some(e => e.estado === 'ok') ? 'Ningún service próximo ni vencido.' : 'Todavía no hay services registrados.'}</p>`}
+    ${sin.length && L.some(e => e.estado !== 'sin') ? `<p class="mt-2 text-xs text-slate-400">Sin service registrado: ${sin.join(', ')}.</p>` : ''}</div>`;
+}
+
+/* ---- Módulo "Services" ---- */
+function renderServices(){
+  const ms = MOVILES.concat(todosMoviles().filter(m => !MOVILES.includes(m)));
+  $('svEstado').innerHTML = ms.map(m => { const e = estadoService(m), u = e.ult;
+    return `<tr><td><b>${m}</b></td><td>${u ? fmtFecha(u.fecha) + (u.km != null ? '<br><span class="text-xs text-slate-400">' + fmtNum(u.km) + ' km</span>' : '') : '—'}</td>
+      <td class="num">${e.act ? fmtNum(e.act.km) + ' km<br><span class="text-xs text-slate-400">al ' + fmtFecha(e.act.fecha) + '</span>' : '—'}</td>
+      <td>${u ? (u.proxKm != null ? fmtNum(u.proxKm) + ' km' : '') + (u.proxKm != null && u.proxFecha ? '<br>' : '') + (u.proxFecha ? fmtFecha(u.proxFecha) : '') : '—'}</td>
+      <td class="text-xs">${u ? textoFaltan(e) + (e.estimada ? '<br><span class="text-slate-400">al ritmo actual llegaría a ese km hacia el ' + fmtFecha(e.estimada) + '</span>' : '') : 'Registrá el último service para empezar a calcular.'}</td>
+      <td><span class="px-2 py-0.5 rounded-full border text-xs ${BADGE_SV[e.estado]}">${NOM_SV[e.estado]}</span></td>
+      <td><button data-sv="nuevo" data-movil="${m}" class="px-2 py-1 rounded border border-slate-600 hover:border-emerald-500 text-xs">Registrar</button></td></tr>`; }).join('');
+  llenarSelect($('svFMovil'), ms, 'Todos');
+  const fm = $('svFMovil').value, L = Object.keys(SV).map(id => Object.assign({id}, SV[id])).filter(s => !fm || String(s.movil) === fm).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  $('svBody').innerHTML = L.map(s => `<tr><td class="whitespace-nowrap">${fmtFecha(s.fecha)}</td><td>${s.movil}</td><td class="num">${s.km != null ? fmtNum(s.km) : '—'}</td><td>${esc(s.tipo) || '—'}</td>
+    <td class="max-w-xs">${esc(s.detalle) || '—'}${s.taller ? '<br><span class="text-xs text-slate-400">' + esc(s.taller) + '</span>' : ''}</td>
+    <td class="whitespace-nowrap">${s.proxKm != null ? fmtNum(s.proxKm) + ' km' : ''}${s.proxKm != null && s.proxFecha ? '<br>' : ''}${s.proxFecha ? fmtFecha(s.proxFecha) : ''}${s.proxKm == null && !s.proxFecha ? '—' : ''}</td>
+    <td class="whitespace-nowrap space-x-1"><button data-sv="editar" data-id="${esc(s.id)}" class="px-2 py-1 rounded border border-slate-600 hover:border-emerald-500 text-xs">Editar</button><button data-sv="borrar" data-id="${esc(s.id)}" class="px-2 py-1 rounded border border-slate-600 hover:!border-red-500 text-xs">Borrar</button></td></tr>`).join('')
+    || '<tr><td colspan="7" class="text-slate-400">Todavía no hay services registrados.</td></tr>';
+}
+const campoF = (l, h) => `<label class="flex flex-col gap-1 text-xs text-slate-400">${l}${h}</label>`, INP = 'class="inp text-sm text-slate-100 w-full"';
+function abrirFormService(id, movilIni){
+  const s = id ? Object.assign({id}, SV[id]) : null, m0 = s ? String(s.movil) : (movilIni || MOVILES[0]), act = kmActualDe(m0);
+  abrirModal(s ? 'Editar service' : 'Registrar service', `<form data-form="service" data-id="${s ? esc(id) : ''}" class="space-y-3">
+    <div class="grid grid-cols-2 gap-3">${campoF('Móvil', `<select name="movil" ${INP}>${todosMoviles().map(m => `<option ${m === m0 ? 'selected' : ''}>${m}</option>`).join('')}</select>`)}
+      ${campoF('Fecha del service', `<input type="date" name="fecha" value="${s ? s.fecha : hoyISO()}" required ${INP}>`)}</div>
+    <div class="grid grid-cols-2 gap-3">${campoF('Kilometraje en el service' + (act && !s ? ` (último control: ${fmtNum(act.km)})` : ''), `<input type="number" name="km" min="0" step="1" inputmode="numeric" value="${s ? (s.km ?? '') : (act ? act.km : '')}" required ${INP}>`)}
+      ${campoF('Tipo', `<input name="tipo" list="dlSvTipos" value="${esc(s ? s.tipo : 'Service completo')}" maxlength="60" ${INP}><datalist id="dlSvTipos"><option>Service completo</option><option>Cambio de aceite y filtros</option><option>Frenos</option><option>Distribución</option><option>Cubiertas</option></datalist>`)}</div>
+    ${campoF('Detalle de lo realizado', `<textarea name="detalle" rows="2" maxlength="400" ${INP}>${esc(s ? s.detalle : '')}</textarea>`)}
+    <div class="grid grid-cols-2 gap-3">${campoF('Taller / quién lo hizo', `<input name="taller" maxlength="80" value="${esc(s ? s.taller : '')}" ${INP}>`)}${campoF('Costo (opcional)', `<input type="number" name="costo" min="0" step="any" value="${s && s.costo != null ? s.costo : ''}" ${INP}>`)}</div>
+    <div class="rounded-lg border border-slate-700 p-3 space-y-2"><p class="text-sm text-slate-200">Próximo service <span class="text-xs text-slate-400">(se sugiere solo; podés cambiarlo. Avisa lo que ocurra primero)</span></p>
+      <div class="grid grid-cols-2 gap-3">${campoF('A los (km)', `<input type="number" name="proxKm" min="0" step="1" value="${s ? (s.proxKm ?? '') : ''}" ${INP}>`)}${campoF('O en la fecha', `<input type="date" name="proxFecha" value="${s ? (s.proxFecha || '') : ''}" ${INP}>`)}</div></div>
+    <div class="flex justify-end gap-2 pt-1"><button type="button" data-cerrar class="px-3 py-1.5 rounded-lg border border-slate-600 hover:border-emerald-500 text-sm">Cancelar</button>
+      <button class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm">Guardar</button></div></form>`);
+  if (!s) sugerirProximo(document.querySelector('#modalBody form'));
+}
+// Completa el próximo service con el intervalo del móvil (km + 10.000 y fecha + 12 meses por defecto) mientras no se haya tocado a mano
+function sugerirProximo(f, quien){
+  if (!f || f.dataset.id) { if (f && quien === 'movil') {} return; }
+  const c = cfgDe(f.movil.value), km = parseInt(f.km.value, 10);
+  if (quien === 'movil') { const a = kmActualDe(f.movil.value); if (a) f.km.value = a.km; }
+  const k2 = parseInt(f.km.value, 10);
+  if (!f.proxKm.dataset.man) f.proxKm.value = isFinite(k2) ? k2 + c.intervaloKm : '';
+  if (!f.proxFecha.dataset.man && f.fecha.value) f.proxFecha.value = sumarMeses(f.fecha.value, c.intervaloMeses);
+}
+async function guardarFormService(form){
+  const f = new FormData(form), num = k => { const v = String(f.get(k) || '').trim(); return v === '' ? null : Number(v); };
+  const km = num('km'); if (km == null || !(km >= 0)) throw new Error('Falta el kilometraje del service.');
+  const r = {movil:String(f.get('movil')), fecha:f.get('fecha'), km, tipo:String(f.get('tipo') || '').trim(), detalle:String(f.get('detalle') || '').trim(), taller:String(f.get('taller') || '').trim(),
+    costo:num('costo'), proxKm:num('proxKm'), proxFecha:f.get('proxFecha') || null};
+  if (!r.fecha) throw new Error('Falta la fecha del service.');
+  if (r.proxKm != null && r.proxKm <= km) throw new Error('El próximo service tiene que ser a más km que este.');
+  if (r.proxFecha && r.proxFecha <= r.fecha) throw new Error('La fecha del próximo service tiene que ser posterior a este service.');
+  await setService(form.dataset.id || nuevoId('S'), r);
+}
+function abrirAjustes(){
+  const c = SVCFG, I2 = 'class="inp text-sm text-slate-100 w-full" type="number" min="0" step="1"';
+  abrirModal('Ajustes de services', `<form data-form="cfg" class="space-y-3"><p class="text-xs text-slate-400">Intervalos que se sugieren al registrar un service (lo que ocurra primero) y cuándo avisar.</p>
+    <div class="grid grid-cols-2 gap-3">${campoF('Intervalo (km)', `<input name="intervaloKm" value="${c.intervaloKm}" ${I2}>`)}${campoF('Intervalo (meses)', `<input name="intervaloMeses" value="${c.intervaloMeses}" ${I2}>`)}
+      ${campoF('Avisar desde (km antes)', `<input name="avisoKm" value="${c.avisoKm}" ${I2}>`)}${campoF('Avisar desde (días antes)', `<input name="avisoDias" value="${c.avisoDias}" ${I2}>`)}</div>
+    <div class="rounded-lg border border-slate-700 p-3"><p class="text-sm text-slate-200 mb-2">Intervalo propio por móvil <span class="text-xs text-slate-400">(vacío = el general)</span></p>
+      <div class="grid grid-cols-3 gap-2 text-xs items-center"><span></span><span class="text-slate-400">km</span><span class="text-slate-400">meses</span>
+      ${todosMoviles().map(m => { const o = (c.porMovil || {})[m] || {}; return `<b class="text-sm">${m}</b><input name="km_${m}" value="${o.intervaloKm || ''}" ${I2}><input name="me_${m}" value="${o.intervaloMeses || ''}" ${I2}>`; }).join('')}</div></div>
+    <div class="flex justify-end gap-2"><button type="button" data-cerrar class="px-3 py-1.5 rounded-lg border border-slate-600 hover:border-emerald-500 text-sm">Cancelar</button><button class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm">Guardar</button></div></form>`);
+}
+async function guardarAjustes(form){
+  const f = new FormData(form), n = (k, d) => { const v = parseInt(f.get(k), 10); return v > 0 ? v : d; };
+  const c = {intervaloKm:n('intervaloKm', 10000), intervaloMeses:n('intervaloMeses', 12), avisoKm:parseInt(f.get('avisoKm'), 10) >= 0 ? parseInt(f.get('avisoKm'), 10) : 1000, avisoDias:parseInt(f.get('avisoDias'), 10) >= 0 ? parseInt(f.get('avisoDias'), 10) : 30, porMovil:{}};
+  todosMoviles().forEach(m => { const k = parseInt(f.get('km_' + m), 10), me = parseInt(f.get('me_' + m), 10); if (k > 0 || me > 0) c.porMovil[m] = {intervaloKm:k > 0 ? k : null, intervaloMeses:me > 0 ? me : null}; });
+  await guardarCfg(c);
+}
+
+/* ---- Ventana emergente, pestañas y eventos de los módulos ---- */
+function abrirModal(titulo, html){ $('modalTit').textContent = titulo; $('modalBody').innerHTML = html; $('modal').classList.remove('hidden'); const i = $('modalBody').querySelector('input:not([type=hidden]),select,textarea'); if (i) i.focus(); }
+function cerrarModal(){ $('modal').classList.add('hidden'); $('modalBody').innerHTML = ''; }
+let VISTA = 'panel';
+function irVista(v){ VISTA = v; document.querySelectorAll('[data-vista]').forEach(e => e.classList.toggle('hidden', e.dataset.vista !== v && e.tagName !== 'BUTTON'));
+  document.querySelectorAll('button[data-vista]').forEach(b => { const on = b.dataset.vista === v; b.classList.toggle('border-emerald-500', on); b.classList.toggle('text-emerald-300', on); b.classList.toggle('border-transparent', !on); });
+  render(); window.scrollTo(0, 0); }
 
 /* ============ 3. RENDER ============ */
 function render(){
@@ -472,7 +758,8 @@ function render(){
   const km = kmPorMovil(rows), kmTotal = Object.values(km).reduce((a,b)=>a+b, 0);
   const oper = rows.filter(r => r.estado === 'operativo').length, fu = rows.filter(r => r.estado === 'fuera').length; // 'sin dato' no cuenta
   const ult = ultimoEstado(rows), fuera = Object.values(ult).filter(r => r.estado === 'fuera').length;
-  const grupos = gruposAlerta(rows), activos = grupos.filter(g => !alertaResuelta(g)).sort((a,b) => b.ultima.localeCompare(a.ultima)), resueltos = grupos.filter(alertaResuelta).sort((a,b) => b.ultima.localeCompare(a.ultima));
+  const fm = $('fMovil').value, items = itemsAlertas(rows).filter(g => !g.manual || !fm || g.movil === fm), porFecha = (a,b) => b.ultima.localeCompare(a.ultima);
+  const activos = items.filter(g => g.estado === 'activa').sort(porFecha), resueltos = items.filter(g => g.estado === 'solucionada').sort(porFecha);
   $('kKm').textContent = hasData ? fmtNum(kmTotal) + ' km' : '—';
   $('kDisp').textContent = hasData ? (oper+fu ? (oper/(oper+fu)*100).toFixed(1) + '%' : '—') : '—';
   $('kFuera').textContent = hasData ? fuera : '—';
@@ -498,20 +785,23 @@ function render(){
   // Feed de alertas activas (cada problema una sola vez, con casilla para marcarlo como solucionado)
   $('feed').innerHTML = activos.length ? activos.map(g => `<li class="rounded-lg border border-red-500/40 bg-red-500/10 p-2">
       <label class="flex gap-2 items-start cursor-pointer">
-        <input type="checkbox" class="mt-1 h-4 w-4 shrink-0 accent-emerald-500" data-res="${esc(g.key)}" data-movil="${g.movil}" data-tipo="${esc(g.tipo)}" aria-label="Marcar como solucionada: móvil ${g.movil}, ${esc(g.tipo)}">
+        <input type="checkbox" class="mt-1 h-4 w-4 shrink-0 accent-emerald-500" data-res="${esc(g.key)}" aria-label="Marcar como solucionada: móvil ${g.movil}, ${esc(g.tipo)}">
         <span class="flex-1 min-w-0">
           <span class="flex justify-between gap-2"><b>Móvil ${g.movil} · ${esc(g.tipo)}</b><span class="text-slate-400 whitespace-nowrap">${fmtFecha(g.ultima)}</span></span>
           <span class="block text-slate-200">${esc(g.texto)}</span>
-          <span class="block text-xs text-red-300">${g.n === 1 ? '1 reporte' : g.n + ' reportes desde el ' + fmtFecha(g.primera)} · tildá la casilla cuando esté solucionada</span>
+          <span class="block text-xs text-red-300">${g.manual ? 'cargada a mano' : g.n === 1 ? '1 reporte' : g.n + ' reportes desde el ' + fmtFecha(g.primera)} · tildá la casilla cuando esté solucionada</span>
         </span></label></li>`).join('')
     : `<li class="text-slate-400">${hasData ? 'No hay alertas críticas activas.' : 'Cargá un archivo para ver las alertas.'}</li>`;
   const abierto = $('resDet') && $('resDet').open;
   $('resBox').innerHTML = resueltos.length ? `<details id="resDet" class="mt-3" ${abierto ? 'open' : ''}><summary class="cursor-pointer text-sm text-slate-400 hover:text-emerald-400">Solucionadas (${resueltos.length})</summary>
-    <ul class="space-y-2 mt-2 text-sm">${resueltos.map(g => { const r = RES[g.key]; return `<li class="rounded-lg border border-slate-700 p-2">
-      <div class="flex justify-between gap-2"><b>Móvil ${g.movil} · ${esc(g.tipo)}</b><button data-reabrir="${esc(g.key)}" data-movil="${g.movil}" data-tipo="${esc(g.tipo)}" class="text-xs underline text-slate-400 hover:text-emerald-400">Reabrir</button></div>
+    <ul class="space-y-2 mt-2 text-sm">${resueltos.map(g => { const r = g.ov || {}; return `<li class="rounded-lg border border-slate-700 p-2">
+      <div class="flex justify-between gap-2"><b>Móvil ${g.movil} · ${esc(g.tipo)}</b><button data-reabrir="${esc(g.key)}" class="text-xs underline text-slate-400 hover:text-emerald-400">Reabrir</button></div>
       <p class="text-xs text-slate-400">${r.en ? 'Solucionada el ' + fmtFecha(fechaLocal(r.en)) : 'Solucionada'}${r.por ? ' · ' + esc(r.por) : ''}${r.nota ? ' · ' + esc(r.nota) : ''}</p></li>`; }).join('')}</ul></details>` : '';
 
   renderTable(asc.reverse());
+  renderRecordatorio();
+  if (VISTA === 'alertas') renderAlertasMod();
+  if (VISTA === 'services') renderServices();
 }
 
 function renderTable(rows){
@@ -854,7 +1144,7 @@ function iniciarNube(){
   fbAuth.onAuthStateChanged(u => {
     USER = u; chip();
     if (u) { $('login').classList.add('hidden'); escucharNube(); }
-    else { if (fbUnsub) { fbUnsub(); fbUnsub = null; } RAWS = []; RES = {}; rebuild(); setData('Iniciá sesión para ver los datos.'); $('login').classList.remove('hidden'); }
+    else { if (fbUnsub) { fbUnsub(); fbUnsub = null; } RAWS = []; RES = {}; SV = {}; SVCFG = JSON.parse(JSON.stringify(CFG_DEF)); rebuild(); setData('Iniciá sesión para ver los datos.'); $('login').classList.remove('hidden'); }
   });
 }
 function escucharNube(){
@@ -863,10 +1153,11 @@ function escucharNube(){
     RAWS = snap.docs.map(d => Object.assign({}, d.data(), {_key:d.id})); rebuild();
     setData(DATA.length ? `${DATA.length} registros en la nube · actualizado ${horaAhora()}` : 'La nube está vacía. Importá el Excel del historial con "Elegir archivo" o cargá un mensaje de WhatsApp.');
   }, err => { $('status').textContent = 'No se pudieron leer los datos: ' + errMsg(err); });
-  const u2 = fbDb.collection('resueltas').onSnapshot(snap => {                           // alertas marcadas como solucionadas (compartidas)
-    RES = {}; snap.docs.forEach(d => { RES[d.id] = d.data(); }); render();
-  }, err => { $('status').textContent = 'No se pudieron leer las alertas solucionadas: ' + errMsg(err); });
-  fbUnsub = () => { u1(); u2(); };
+  const leer = (col, fn, nombre) => fbDb.collection(col).onSnapshot(snap => { fn(snap); render(); }, err => { $('status').textContent = `No se pudieron leer ${nombre}: ` + errMsg(err); });
+  const u2 = leer('alertas', snap => { RES = {}; snap.docs.forEach(d => { RES[d.id] = d.data(); }); }, 'las alertas');           // alertas solucionadas, borradas y manuales (compartidas)
+  const u3 = leer('services', snap => { SV = {}; snap.docs.forEach(d => { SV[d.id] = d.data(); }); }, 'los services');
+  const u4 = leer('config', snap => { const d = snap.docs.find(x => x.id === 'servicios'); SVCFG = Object.assign(JSON.parse(JSON.stringify(CFG_DEF)), d ? d.data() : {}); }, 'los ajustes de services');
+  fbUnsub = () => { u1(); u2(); u3(); u4(); };
 }
 function errLogin(e){
   const c = (e.code || '');
@@ -893,8 +1184,8 @@ function setData(msg){
 $('rGen').onclick = abrirInforme;
 $('rPrint').onclick = () => window.print();
 $('rClose').onclick = () => $('reportOverlay').classList.add('hidden');
-document.addEventListener('keydown', e => { if (e.key === 'Escape') $('rClose').onclick(); });
-$('clear').onclick = () => { if (!confirm('¿Borrar los datos guardados en este navegador?')) return; try { localStorage.removeItem(LS_KEY); localStorage.removeItem(LS_OLD); localStorage.removeItem(LS_RES); } catch (e) {} DEMO = false; RES = {}; RAWS = []; rebuild(); setData('Se borraron los datos guardados.'); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('rClose').onclick(); cerrarModal(); } });
+$('clear').onclick = () => { if (!confirm('¿Borrar los datos guardados en este navegador?')) return; try { localStorage.removeItem(LS_KEY); localStorage.removeItem(LS_OLD); localStorage.removeItem(LS_RES); localStorage.removeItem(LS_SV); } catch (e) {} DEMO = false; RES = {}; SV = {}; SVCFG = JSON.parse(JSON.stringify(CFG_DEF)); RAWS = []; rebuild(); setData('Se borraron los datos guardados.'); };
 $('wParse').onclick = analizarMensaje;
 $('wClear').onclick = () => { $('wMsg').value = ''; PREV = null; $('wOut').innerHTML = ''; $('wEstado').textContent = ''; };
 $('wUndo').onclick = deshacerCarga;
@@ -904,14 +1195,42 @@ $('wOut').addEventListener('click', e => { if (e.target.id === 'wSave') guardarC
 $('exportar').onclick = exportarExcel;
 $('feed').addEventListener('change', async e => {      // tildar una alerta = marcarla como solucionada
   const t = e.target; if (!t.dataset || !t.dataset.res) return;
-  const nota = prompt(`Alerta «${t.dataset.tipo}» del móvil ${t.dataset.movil}.\n¿Qué se hizo para solucionarla? (opcional)`, '');
+  const g = alertaPorClave(t.dataset.res); if (!g) return;
+  const nota = prompt(`Alerta «${g.tipo}» del móvil ${g.movil}.\n¿Qué se hizo para solucionarla? (opcional)`, '');
   if (nota === null) { t.checked = false; return; }                // cancelar = no se marca
-  try { await resolverAlerta(t.dataset.movil, t.dataset.tipo, nota.trim()); render(); }
-  catch (err) { t.checked = false; $('status').textContent = 'No se pudo marcar como solucionada: ' + errMsg(err); }
+  try { await resolverAlerta(g, nota.trim()); render(); }
+  catch (err) { t.checked = false; aviso('No se pudo marcar como solucionada: ' + errMsg(err)); }
 });
 $('resBox').addEventListener('click', async e => {
   const b = e.target.closest('[data-reabrir]'); if (!b) return;
-  try { await reabrirAlerta(b.dataset.movil, b.dataset.tipo); render(); } catch (err) { $('status').textContent = 'No se pudo reabrir la alerta: ' + errMsg(err); }
+  try { const g = alertaPorClave(b.dataset.reabrir); if (g) await reabrirAlerta(g); render(); } catch (err) { aviso('No se pudo reabrir la alerta: ' + errMsg(err)); }
+});
+// Pestañas, historial de alertas, services y ventana emergente
+document.addEventListener('click', e => {
+  const v = e.target.closest('button[data-vista]'); if (v) return irVista(v.dataset.vista);
+  const ir = e.target.closest('[data-ir]'); if (ir) return irVista(ir.dataset.ir);
+  if (e.target.closest('[data-cerrar]') || e.target === $('modal')) return cerrarModal();
+  const ba = e.target.closest('#alBody [data-act]'); if (ba) { const g = alertaPorClave(ba.dataset.key); if (g) accionAlerta(ba.dataset.act, g); return; }
+  const bs = e.target.closest('[data-sv]'); if (bs) {
+    const id = bs.dataset.id, a = bs.dataset.sv;
+    if (a === 'nuevo') abrirFormService(null, bs.dataset.movil);
+    else if (a === 'editar') abrirFormService(id);
+    else if (a === 'borrar' && SV[id] && confirm(`¿Borrar el service del ${fmtFecha(SV[id].fecha)} del móvil ${SV[id].movil}?`)) delService(id).then(render).catch(err => aviso('No se pudo borrar: ' + errMsg(err)));
+  }
+});
+$('alNueva').onclick = () => abrirFormAlerta(null);
+$('svNuevo').onclick = () => abrirFormService(null);
+$('svAjustes').onclick = abrirAjustes;
+['alEstado','alMovil','alTipo'].forEach(id => $(id).addEventListener('change', renderAlertasMod)); $('alBuscar').addEventListener('input', renderAlertasMod);
+$('svFMovil').addEventListener('change', renderServices);
+$('modalBody').addEventListener('input', e => { const f = e.target.form; if (!f || f.dataset.form !== 'service') return;
+  if (e.target.name === 'proxKm' || e.target.name === 'proxFecha') e.target.dataset.man = '1'; else if (['km', 'fecha'].includes(e.target.name)) sugerirProximo(f); });
+$('modalBody').addEventListener('change', e => { const f = e.target.form; if (f && f.dataset.form === 'service' && e.target.name === 'movil') sugerirProximo(f, 'movil'); });
+$('modalBody').addEventListener('submit', async e => {
+  e.preventDefault(); const f = e.target, btn = f.querySelector('button:not([type=button])'); btn.disabled = true;
+  try { if (f.dataset.form === 'alerta') await guardarFormAlerta(f); else if (f.dataset.form === 'service') await guardarFormService(f); else if (f.dataset.form === 'cfg') await guardarAjustes(f);
+    cerrarModal(); render(); }
+  catch (err) { btn.disabled = false; alert('No se pudo guardar: ' + errMsg(err)); }
 });
 $('cloudChip').addEventListener('click', e => { if (e.target.id === 'logout' && fbAuth) fbAuth.signOut(); });
 $('loginForm').onsubmit = e => { e.preventDefault(); $('loginErr').textContent = ''; $('loginBtn').disabled = true;
@@ -947,7 +1266,7 @@ $('loginLogo').src = $('logo').src; $('wHora').value = horaAhora();
 try { $('wInformo').value = localStorage.getItem('punilla_informo') || ''; } catch (e) {}
 chip();
 if (CLOUD) iniciarNube();                                      // nube: los datos llegan por Firebase tras iniciar sesión
-else { cargarResLocal(); if (!restaurarLocal()) setData('Todavía no hay datos cargados.'); }
+else { cargarResLocal(); cargarSvLocal(); if (!restaurarLocal()) setData('Todavía no hay datos cargados.'); }
 </script>
 </body>
 </html>

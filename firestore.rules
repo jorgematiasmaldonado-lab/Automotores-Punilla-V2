@@ -31,13 +31,33 @@ service cloud.firestore {
       allow delete: if esEditor();
     }
 
-    // Alertas marcadas como solucionadas (un documento por móvil + tipo de alerta)
-    match /resueltas/{id} {
+    // Alertas: solucionadas, borradas (descartadas) y cargadas a mano. Un documento por móvil + tipo (o por id si es manual)
+    match /alertas/{id} {
       allow read: if esLector();
       allow create, update: if esEditor()
           && request.resource.data.movil is string
-          && request.resource.data.hasta is string;
+          && request.resource.data.tipo is string
+          && request.resource.data.estado in ['activa', 'solucionada', 'descartada'];
       allow delete: if esEditor();
+    }
+
+    // Services de cada móvil (fecha, km, detalle y próximo service)
+    match /services/{id} {
+      allow read: if esLector();
+      allow create, update: if esEditor()
+          && request.resource.data.movil is string
+          && request.resource.data.fecha is string
+          && request.resource.data.km is number;
+      allow delete: if esEditor();
+    }
+
+    // Ajustes de services (intervalos y cuándo avisar): un solo documento "servicios"
+    match /config/{id} {
+      allow read: if esLector();
+      allow create, update: if esEditor()
+          && request.resource.data.intervaloKm is number
+          && request.resource.data.avisoKm is number;
+      allow delete: if false;
     }
 
     // Todo lo demás, cerrado
