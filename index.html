@@ -124,7 +124,7 @@
     <div class="kpi panel p-4 border-l-4 !border-l-emerald-500"><p class="text-slate-400 text-sm">Km recorridos</p><p id="kKm" class="num text-3xl font-bold mt-1">—</p></div>
     <div class="kpi panel p-4 border-l-4 !border-l-emerald-500"><p class="text-slate-400 text-sm">Disponibilidad de la flota</p><p id="kDisp" class="num text-3xl font-bold mt-1 text-emerald-400">—</p></div>
     <div class="kpi panel p-4 border-l-4 !border-l-red-500"><p class="text-slate-400 text-sm">Móviles fuera de servicio</p><p id="kFuera" class="num text-3xl font-bold mt-1">—</p></div>
-    <div class="kpi panel p-4 border-l-4 !border-l-red-500"><p class="text-slate-400 text-sm">Alertas críticas</p><p id="kAlert" class="num text-3xl font-bold mt-1 text-red-400">—</p></div>
+    <div class="kpi panel p-4 border-l-4 !border-l-red-500"><p class="text-slate-400 text-sm">Alertas críticas activas</p><p id="kAlert" class="num text-3xl font-bold mt-1 text-red-400">—</p></div>
   </section>
 
   <!-- 3. GRÁFICOS + FEED DE ALERTAS -->
@@ -141,6 +141,7 @@
     <div class="panel p-4">
       <h2 class="font-semibold mb-2 flex items-center gap-2"><span class="inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>Alertas críticas activas</h2>
       <ul id="feed" class="space-y-2 max-h-96 overflow-y-auto scroll text-sm"></ul>
+      <div id="resBox"></div>
     </div>
     <div class="panel p-4 lg:col-span-2">
       <h2 class="font-semibold mb-2">Historial de novedades</h2>
@@ -429,6 +430,41 @@ function kmPorPeriodo(rows, modo){
 // Último estado conocido de cada móvil (sobre los datos filtrados)
 function ultimoEstado(rows){ const u = {}; sortAsc(rows).forEach(r => { if (r.estado !== 'sd') u[r.movil] = r; }); return u; }
 
+/* ============ ALERTAS CRÍTICAS: agrupar por móvil y tipo, y marcar como solucionadas ============ */
+const LS_RES = 'punilla_resueltas_v1';
+// RES = alertas solucionadas: clave -> { movil, tipo, hasta:'AAAA-MM-DD' (último reporte que quedó cubierto), nota, en, por }
+// Una alerta vuelve a aparecer sola si después de "hasta" se reporta de nuevo el mismo problema en ese móvil.
+let RES = {};
+const keyAlerta = (m, t) => m + '_' + norm(t).replace(/[^a-z0-9]+/g, '-');
+function cargarResLocal(){ try { RES = JSON.parse(localStorage.getItem(LS_RES) || '{}') || {}; } catch (e) { RES = {}; } }
+function persistirRes(){ if (DEMO || CLOUD) return; try { localStorage.setItem(LS_RES, JSON.stringify(RES)); } catch (e) {} }
+const fechaLocal = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); };
+// Une los reportes repetidos de un mismo problema (ej.: "445 · Cuesta arrancar" reportado 37 veces) en una sola alerta
+function gruposAlerta(rows){
+  const g = new Map();
+  sortAsc(rows).forEach(r => alertHits(r).forEach(t => { const k = keyAlerta(r.movil, t);
+    if (!g.has(k)) g.set(k, {key:k, movil:r.movil, tipo:t, n:0, primera:r.fecha, ultima:r.fecha, texto:''});
+    const x = g.get(k); x.n++; x.ultima = r.fecha; x.texto = r.obs || r.luces; }));
+  return [...g.values()];
+}
+const alertaResuelta = g => { const r = RES[g.key]; return !!r && r.hasta >= g.ultima; };
+const ultimaFechaAlerta = (movil, tipo) => DATA.reduce((a, r) => (r.movil === movil && r.fecha > a && alertHits(r).includes(tipo)) ? r.fecha : a, '');
+async function resolverAlerta(movil, tipo, nota){
+  const key = keyAlerta(movil, tipo), r = { movil, tipo, hasta:ultimaFechaAlerta(movil, tipo), nota:nota || '', en:new Date().toISOString() };
+  if (CLOUD && !DEMO) { if (!USER) throw new Error('Iniciá sesión para guardar.'); await fbDb.collection('resueltas').doc(key).set(Object.assign({}, r, {por:USER.email || ''})); return; }
+  RES[key] = Object.assign(r, {por:''}); persistirRes();
+}
+async function reabrirAlerta(movil, tipo){
+  const key = keyAlerta(movil, tipo);
+  if (CLOUD && !DEMO) { if (!USER) throw new Error('Iniciá sesión para guardar.'); await fbDb.collection('resueltas').doc(key).delete(); return; }
+  delete RES[key]; persistirRes();
+}
+// Texto para el informe: "Bieleta (activa)" o "Bieleta (solucionada el 02/11/2026)"
+function etiquetaAlerta(m, tipo, ult){
+  const k = keyAlerta(m, tipo), r = RES[k];
+  return esc(tipo) + (alertaResuelta({key:k, ultima:ult}) ? ' (solucionada' + (r.en ? ' el ' + fmtFecha(fechaLocal(r.en)) : '') + ')' : ' (activa)');
+}
+
 /* ============ 3. RENDER ============ */
 function render(){
   const rows = filtered(), asc = sortAsc(rows), hasData = rows.length > 0;
@@ -436,12 +472,12 @@ function render(){
   const km = kmPorMovil(rows), kmTotal = Object.values(km).reduce((a,b)=>a+b, 0);
   const oper = rows.filter(r => r.estado === 'operativo').length, fu = rows.filter(r => r.estado === 'fuera').length; // 'sin dato' no cuenta
   const ult = ultimoEstado(rows), fuera = Object.values(ult).filter(r => r.estado === 'fuera').length;
-  const alertas = rows.filter(r => alertHits(r).length);
+  const grupos = gruposAlerta(rows), activos = grupos.filter(g => !alertaResuelta(g)).sort((a,b) => b.ultima.localeCompare(a.ultima)), resueltos = grupos.filter(alertaResuelta).sort((a,b) => b.ultima.localeCompare(a.ultima));
   $('kKm').textContent = hasData ? fmtNum(kmTotal) + ' km' : '—';
   $('kDisp').textContent = hasData ? (oper+fu ? (oper/(oper+fu)*100).toFixed(1) + '%' : '—') : '—';
   $('kFuera').textContent = hasData ? fuera : '—';
   $('kFuera').className = 'num text-3xl font-bold mt-1 ' + (fuera ? 'text-red-400' : 'text-emerald-400');
-  $('kAlert').textContent = hasData ? alertas.length : '—';
+  $('kAlert').textContent = hasData ? activos.length : '—';   // alertas activas = problemas distintos (móvil + tipo) sin marcar como solucionados
 
   // Tira de estado por móvil (usa todos los datos, sin filtrar por móvil)
   const allUlt = ultimoEstado(DATA);
@@ -459,13 +495,21 @@ function render(){
       datasets:[{ label:'Km', data:serie.map(s => s[1]), borderColor:'#10b981', backgroundColor:'rgba(16,185,129,.15)', fill:true, tension:.3, pointRadius:3 }] },
     options:{ maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{ x:{grid:{color:'#1d2b4a'}}, y:{grid:{color:'#1d2b4a'}, beginAtZero:true} } } });
 
-  // Feed de alertas (más recientes primero)
-  const feed = [...alertas].reverse().slice(0, 40);
-  $('feed').innerHTML = feed.length ? feed.map(r => `<li class="rounded-lg border border-red-500/40 bg-red-500/10 p-2">
-      <div class="flex justify-between"><b>Móvil ${r.movil}</b><span class="text-slate-400">${fmtFecha(r.fecha)}</span></div>
-      <p class="text-slate-200">${esc(r.obs || r.luces)}</p>
-      <p class="text-xs text-red-300">${alertHits(r).map(esc).join(', ')}</p></li>`).join('')
-    : `<li class="text-slate-400">${hasData ? 'Sin alertas críticas en este período.' : 'Cargá un archivo para ver las alertas.'}</li>`;
+  // Feed de alertas activas (cada problema una sola vez, con casilla para marcarlo como solucionado)
+  $('feed').innerHTML = activos.length ? activos.map(g => `<li class="rounded-lg border border-red-500/40 bg-red-500/10 p-2">
+      <label class="flex gap-2 items-start cursor-pointer">
+        <input type="checkbox" class="mt-1 h-4 w-4 shrink-0 accent-emerald-500" data-res="${esc(g.key)}" data-movil="${g.movil}" data-tipo="${esc(g.tipo)}" aria-label="Marcar como solucionada: móvil ${g.movil}, ${esc(g.tipo)}">
+        <span class="flex-1 min-w-0">
+          <span class="flex justify-between gap-2"><b>Móvil ${g.movil} · ${esc(g.tipo)}</b><span class="text-slate-400 whitespace-nowrap">${fmtFecha(g.ultima)}</span></span>
+          <span class="block text-slate-200">${esc(g.texto)}</span>
+          <span class="block text-xs text-red-300">${g.n === 1 ? '1 reporte' : g.n + ' reportes desde el ' + fmtFecha(g.primera)} · tildá la casilla cuando esté solucionada</span>
+        </span></label></li>`).join('')
+    : `<li class="text-slate-400">${hasData ? 'No hay alertas críticas activas.' : 'Cargá un archivo para ver las alertas.'}</li>`;
+  const abierto = $('resDet') && $('resDet').open;
+  $('resBox').innerHTML = resueltos.length ? `<details id="resDet" class="mt-3" ${abierto ? 'open' : ''}><summary class="cursor-pointer text-sm text-slate-400 hover:text-emerald-400">Solucionadas (${resueltos.length})</summary>
+    <ul class="space-y-2 mt-2 text-sm">${resueltos.map(g => { const r = RES[g.key]; return `<li class="rounded-lg border border-slate-700 p-2">
+      <div class="flex justify-between gap-2"><b>Móvil ${g.movil} · ${esc(g.tipo)}</b><button data-reabrir="${esc(g.key)}" data-movil="${g.movil}" data-tipo="${esc(g.tipo)}" class="text-xs underline text-slate-400 hover:text-emerald-400">Reabrir</button></div>
+      <p class="text-xs text-slate-400">${r.en ? 'Solucionada el ' + fmtFecha(fechaLocal(r.en)) : 'Solucionada'}${r.por ? ' · ' + esc(r.por) : ''}${r.nota ? ' · ' + esc(r.nota) : ''}</p></li>`; }).join('')}</ul></details>` : '';
 
   renderTable(asc.reverse());
 }
@@ -509,6 +553,7 @@ function statsMovil(m, ini, fin){
   const lect = en.filter(r => r.km != null), kms = lect.map(r => r.km); if (prev) kms.push(prev.km);
   const oper = en.filter(r => r.estado === 'operativo').length, fu = en.filter(r => r.estado === 'fuera').length;
   const ult = [...en].reverse().find(r => r.estado !== 'sd'), cb = [...en].reverse().find(r => r.comb.txt !== '—');
+  const aInf = {}; en.forEach(r => alertHits(r).forEach(t => { aInf[t] = r.fecha; }));   // tipo de alerta -> último reporte del período
   const mp = new Map();   // novedades agrupadas: mismo texto = una línea con sus fechas
   en.forEach(r => [['', r.nov ?? r.obs], ['Luces: ', r.luces]].forEach(([pre, t]) => {
     t = String(t || '').trim(); if (TRIVIAL.test(norm(t))) return;
@@ -517,7 +562,7 @@ function statsMovil(m, ini, fin){
   return { m, n:en.length, ult, kmIni:prev ? prev.km : lect[0]?.km, kmFin:lect.length ? lect[lect.length-1].km : null,
     km:kms.length > 1 ? Math.max(...kms) - Math.min(...kms) : 0, oper, fu, disp:oper+fu ? oper/(oper+fu)*100 : null,
     diasFuera:new Set(en.filter(r => r.estado === 'fuera').map(r => r.fecha)).size, comb:cb ? cb.comb.txt : '—',
-    alertas:[...new Set(en.flatMap(alertHits))], det:[...mp.values()].sort((a,b) => a.f[0].localeCompare(b.f[0])),
+    alertas:Object.keys(aInf), alertasF:aInf, det:[...mp.values()].sort((a,b) => a.f[0].localeCompare(b.f[0])),
     dudosos:en.filter(r => /km dudoso/i.test(r.obs)).length };
 }
 
@@ -545,7 +590,7 @@ function construirInforme(tipo, sel){
    <li>Kilómetros recorridos en el período: <b>${fmtNum(totKm)} km</b>${sel ? '' : ' (suma de la flota)'}.</li>
    <li>Disponibilidad: <b>${pctTxt(O+F ? O/(O+F)*100 : null)}</b> sobre ${O+F} controles con estado informado; ${F} controles con móvil fuera de servicio.</li>
    <li>Estado al ${fmtFecha(fin)}: ${fueraAct.length ? 'fuera de servicio: <b>' + fueraAct.join(', ') + '</b>.' : 'sin móviles fuera de servicio según el último control.'}</li>
-   <li>Alertas críticas en el período: ${conAl.length ? conAl.map(x => `<b>${x.m}</b> (${x.alertas.map(esc).join(', ')})`).join('; ') + '.' : 'no se registraron.'}</li></ul>
+   <li>Alertas críticas en el período: ${conAl.length ? conAl.map(x => `<b>${x.m}</b> (${x.alertas.map(t => etiquetaAlerta(x.m, t, x.alertasF[t])).join(', ')})`).join('; ') + '.' : 'no se registraron.'}</li></ul>
   <h2>2. Cuadro comparativo</h2><table><thead><tr><th>Móvil</th><th>Estado actual</th><th class="r">Km inicial</th><th class="r">Km final</th><th class="r">Km recorridos</th><th class="r">Disponibilidad</th><th class="r">Días fuera de servicio</th><th class="r">Novedades</th></tr></thead><tbody>`
   + st.map(x => `<tr><td><b>${x.m}</b></td><td>${badge(x)}</td><td class="r">${kmTxt(x.kmIni)}</td><td class="r">${kmTxt(x.kmFin)}</td><td class="r"><b>${kmTxt(x.km)}</b></td><td class="r">${pctTxt(x.disp)}</td><td class="r">${x.diasFuera}</td><td class="r">${x.det.length}</td></tr>`).join('')
   + `</tbody>${st.length > 1 ? `<tfoot><tr><th colspan="4">Total de la flota</th><th class="r">${fmtNum(totKm)}</th><th class="r">${pctTxt(O+F ? O/(O+F)*100 : null)}</th><th class="r">${st.reduce((a,x) => a + x.diasFuera, 0)}</th><th class="r">${st.reduce((a,x) => a + x.det.length, 0)}</th></tr></tfoot>` : ''}</table>
@@ -554,10 +599,11 @@ function construirInforme(tipo, sel){
     <table><tr><th>Controles</th><td>${x.n}</td><th>Último control</th><td>${x.ult ? fmtFecha(x.ult.fecha) : '—'}</td></tr>
     <tr><th>Km inicial / final</th><td>${kmTxt(x.kmIni)} / ${kmTxt(x.kmFin)}</td><th>Km recorridos</th><td><b>${kmTxt(x.km)}</b></td></tr>
     <tr><th>Disponibilidad</th><td>${pctTxt(x.disp)}</td><th>Días fuera de servicio</th><td>${x.diasFuera}</td></tr>
-    <tr><th>Combustible (último control)</th><td>${esc(x.comb)}</td><th>Alertas críticas</th><td>${x.alertas.length ? x.alertas.map(esc).join(', ') : 'Ninguna'}</td></tr></table>
+    <tr><th>Combustible (último control)</th><td>${esc(x.comb)}</td><th>Alertas críticas</th><td>${x.alertas.length ? x.alertas.map(t => etiquetaAlerta(x.m, t, x.alertasF[t])).join(', ') : 'Ninguna'}</td></tr></table>
     <p style="margin:.5rem 0 0"><b>Novedades registradas</b></p>` + (x.det.length ? '<ul>' + x.det.map(d => `<li>${esc(d.txt)} <span class="muted">(${rangoTxt(d.f)}${d.f.length > 1 ? ' · ' + d.f.length + ' registros' : ''})</span></li>`).join('') + '</ul>' : '<p class="muted" style="margin:.2rem 0">Sin novedades registradas en el período.</p>') ) + '</div>').join('');
   h += `<h2>4. Notas</h2><ul class="muted"><li>Km recorridos: diferencia entre la mayor y la menor lectura del período, incluida la última lectura anterior a su inicio.</li>
    <li>Disponibilidad: controles operativos sobre controles con estado informado; los controles sin estado no se cuentan.</li>
+   <li>Alerta «activa»: reportada y no marcada como solucionada. «Solucionada»: marcada así en el sistema y sin nuevos reportes posteriores.</li>
    <li>Las novedades iguales se agrupan en una línea con su fecha o rango de fechas.</li>${dud ? `<li>${dud} lectura(s) de km con error de tipeo en el chat quedaron excluidas del cálculo.</li>` : ''}</ul>
   <table style="margin-top:2.2rem;border:none"><tr><td style="border:none;text-align:center;padding-top:2rem">______________________________<br>Responsable del control</td><td style="border:none;text-align:center;padding-top:2rem">______________________________<br>Jefatura</td></tr></table>
   <p class="muted" style="text-align:center;margin-top:1rem">Desarrollado por Maldonado Jorge Matias - Email: Jorgematiasmaldonado@gmail.com<br>© 2026 Maldonado Jorge Matias. Aplicación de su propiedad y autoría. Todos los derechos reservados.</p>`;
@@ -808,15 +854,19 @@ function iniciarNube(){
   fbAuth.onAuthStateChanged(u => {
     USER = u; chip();
     if (u) { $('login').classList.add('hidden'); escucharNube(); }
-    else { if (fbUnsub) { fbUnsub(); fbUnsub = null; } RAWS = []; rebuild(); setData('Iniciá sesión para ver los datos.'); $('login').classList.remove('hidden'); }
+    else { if (fbUnsub) { fbUnsub(); fbUnsub = null; } RAWS = []; RES = {}; rebuild(); setData('Iniciá sesión para ver los datos.'); $('login').classList.remove('hidden'); }
   });
 }
 function escucharNube(){
   if (fbUnsub) fbUnsub();
-  fbUnsub = fbDb.collection('controles').onSnapshot(snap => {                           // se actualiza solo cuando alguien carga datos
+  const u1 = fbDb.collection('controles').onSnapshot(snap => {                           // se actualiza solo cuando alguien carga datos
     RAWS = snap.docs.map(d => Object.assign({}, d.data(), {_key:d.id})); rebuild();
     setData(DATA.length ? `${DATA.length} registros en la nube · actualizado ${horaAhora()}` : 'La nube está vacía. Importá el Excel del historial con "Elegir archivo" o cargá un mensaje de WhatsApp.');
   }, err => { $('status').textContent = 'No se pudieron leer los datos: ' + errMsg(err); });
+  const u2 = fbDb.collection('resueltas').onSnapshot(snap => {                           // alertas marcadas como solucionadas (compartidas)
+    RES = {}; snap.docs.forEach(d => { RES[d.id] = d.data(); }); render();
+  }, err => { $('status').textContent = 'No se pudieron leer las alertas solucionadas: ' + errMsg(err); });
+  fbUnsub = () => { u1(); u2(); };
 }
 function errLogin(e){
   const c = (e.code || '');
@@ -844,7 +894,7 @@ $('rGen').onclick = abrirInforme;
 $('rPrint').onclick = () => window.print();
 $('rClose').onclick = () => $('reportOverlay').classList.add('hidden');
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('rClose').onclick(); });
-$('clear').onclick = () => { if (!confirm('¿Borrar los datos guardados en este navegador?')) return; try { localStorage.removeItem(LS_KEY); localStorage.removeItem(LS_OLD); } catch (e) {} DEMO = false; RAWS = []; rebuild(); setData('Se borraron los datos guardados.'); };
+$('clear').onclick = () => { if (!confirm('¿Borrar los datos guardados en este navegador?')) return; try { localStorage.removeItem(LS_KEY); localStorage.removeItem(LS_OLD); localStorage.removeItem(LS_RES); } catch (e) {} DEMO = false; RES = {}; RAWS = []; rebuild(); setData('Se borraron los datos guardados.'); };
 $('wParse').onclick = analizarMensaje;
 $('wClear').onclick = () => { $('wMsg').value = ''; PREV = null; $('wOut').innerHTML = ''; $('wEstado').textContent = ''; };
 $('wUndo').onclick = deshacerCarga;
@@ -852,6 +902,17 @@ $('wHora').addEventListener('input', () => { $('wHora').dataset.manual = '1'; })
 $('wOut').addEventListener('input', onEdit); $('wOut').addEventListener('change', onEdit);
 $('wOut').addEventListener('click', e => { if (e.target.id === 'wSave') guardarCarga(); if (e.target.id === 'wCancel') { PREV = null; $('wOut').innerHTML = ''; } });
 $('exportar').onclick = exportarExcel;
+$('feed').addEventListener('change', async e => {      // tildar una alerta = marcarla como solucionada
+  const t = e.target; if (!t.dataset || !t.dataset.res) return;
+  const nota = prompt(`Alerta «${t.dataset.tipo}» del móvil ${t.dataset.movil}.\n¿Qué se hizo para solucionarla? (opcional)`, '');
+  if (nota === null) { t.checked = false; return; }                // cancelar = no se marca
+  try { await resolverAlerta(t.dataset.movil, t.dataset.tipo, nota.trim()); render(); }
+  catch (err) { t.checked = false; $('status').textContent = 'No se pudo marcar como solucionada: ' + errMsg(err); }
+});
+$('resBox').addEventListener('click', async e => {
+  const b = e.target.closest('[data-reabrir]'); if (!b) return;
+  try { await reabrirAlerta(b.dataset.movil, b.dataset.tipo); render(); } catch (err) { $('status').textContent = 'No se pudo reabrir la alerta: ' + errMsg(err); }
+});
 $('cloudChip').addEventListener('click', e => { if (e.target.id === 'logout' && fbAuth) fbAuth.signOut(); });
 $('loginForm').onsubmit = e => { e.preventDefault(); $('loginErr').textContent = ''; $('loginBtn').disabled = true;
   fbAuth.signInWithEmailAndPassword($('loginMail').value.trim(), $('loginPass').value).catch(err => { $('loginErr').textContent = errLogin(err); }).finally(() => { $('loginBtn').disabled = false; }); };
@@ -886,7 +947,7 @@ $('loginLogo').src = $('logo').src; $('wHora').value = horaAhora();
 try { $('wInformo').value = localStorage.getItem('punilla_informo') || ''; } catch (e) {}
 chip();
 if (CLOUD) iniciarNube();                                      // nube: los datos llegan por Firebase tras iniciar sesión
-else if (!restaurarLocal()) setData('Todavía no hay datos cargados.');
+else { cargarResLocal(); if (!restaurarLocal()) setData('Todavía no hay datos cargados.'); }
 </script>
 </body>
 </html>

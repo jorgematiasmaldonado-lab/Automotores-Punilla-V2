@@ -31,6 +31,15 @@ service cloud.firestore {
       allow delete: if esEditor();
     }
 
+    // Alertas marcadas como solucionadas (un documento por móvil + tipo de alerta)
+    match /resueltas/{id} {
+      allow read: if esLector();
+      allow create, update: if esEditor()
+          && request.resource.data.movil is string
+          && request.resource.data.hasta is string;
+      allow delete: if esEditor();
+    }
+
     // Todo lo demás, cerrado
     match /{document=**} {
       allow read, write: if false;
