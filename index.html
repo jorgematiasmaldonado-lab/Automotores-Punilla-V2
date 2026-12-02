@@ -11,6 +11,10 @@
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<!-- Firebase (inicio de sesión y base de datos compartida). Solo se usa si se completa FIREBASE_CONFIG más abajo -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <style>
   body{background:#0a1020;color:#e2e8f0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
   .panel{background:#101a30;border:1px solid #1d2b4a;border-radius:.75rem}
@@ -18,7 +22,10 @@
   .kpi:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(0,0,0,.4)}
   .num{font-variant-numeric:tabular-nums}
   select,input[type=date]{background:#0a1020;border:1px solid #1d2b4a;border-radius:.5rem;padding:.4rem .6rem;color:#e2e8f0;color-scheme:dark}
-  select:focus,input:focus,button:focus-visible{outline:2px solid #10b981;outline-offset:1px}
+  select:focus,input:focus,textarea:focus,button:focus-visible{outline:2px solid #10b981;outline-offset:1px}
+  .inp{background:#0a1020;border:1px solid #1d2b4a;border-radius:.5rem;padding:.4rem .6rem;color:#e2e8f0;color-scheme:dark}
+  .inp.warn{border-color:#f59e0b}.inp.err{border-color:#ef4444}
+  .hidden{display:none!important}   /* también funciona si Tailwind tarda en cargar */
   .scroll::-webkit-scrollbar{width:6px;height:6px}.scroll::-webkit-scrollbar-thumb{background:#1d2b4a;border-radius:3px}
   th{font-weight:600;text-align:left;padding:.5rem .75rem;color:#94a3b8;position:sticky;top:0;background:#101a30}
   td{padding:.5rem .75rem;border-top:1px solid #1d2b4a;vertical-align:top}
@@ -37,7 +44,7 @@
   @page{size:A4;margin:14mm}
   @media print{
     body{background:#fff}
-    #app,.noprint{display:none!important}
+    #app,#login,.noprint{display:none!important}
     #reportOverlay{position:static!important;background:#fff!important;padding:0!important;overflow:visible!important}
     .paper{padding:0}.paper *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .paper h2,.paper h3{break-after:avoid}.paper tr,.paper li,.movil{break-inside:avoid}
@@ -55,7 +62,7 @@
       <h1 class="text-2xl md:text-3xl font-bold">Automotores Punilla</h1>
       <p class="text-slate-400">Control diario de la flota · móviles 445, 481, 482, 483, 484 y 485</p>
     </div>
-    <div id="strip" class="flex flex-wrap gap-2" aria-label="Estado actual por móvil"></div>
+    <div class="flex flex-col items-end gap-2"><div id="strip" class="flex flex-wrap gap-2" aria-label="Estado actual por móvil"></div><div id="cloudChip" class="text-xs text-slate-400"></div></div>
   </header>
 
   <!-- 1. CARGA DE ARCHIVOS -->
@@ -67,10 +74,31 @@
     </label>
     <div class="flex flex-wrap items-center gap-3 mt-3 text-sm">
       <span id="status" class="text-slate-400">Todavía no hay datos cargados.</span>
-      <label class="ml-auto flex items-center gap-2"><input type="checkbox" id="merge"> Sumar a los datos guardados (en vez de reemplazarlos)</label>
-      <button id="clear" class="px-3 py-1.5 rounded-lg border border-slate-600 hover:border-red-500">Borrar datos guardados</button>
-      <button id="demo" class="px-3 py-1.5 rounded-lg border border-slate-600 hover:border-emerald-500">Probar con datos de ejemplo</button>
+      <label class="ml-auto flex items-center gap-2 solo-local"><input type="checkbox" id="merge"> Sumar a los datos guardados (en vez de reemplazarlos)</label>
+      <button id="exportar" class="px-3 py-1.5 rounded-lg border border-slate-600 hover:border-emerald-500">Descargar Excel</button>
+      <button id="clear" class="solo-local px-3 py-1.5 rounded-lg border border-slate-600 hover:border-red-500">Borrar datos guardados</button>
+      <button id="demo" class="solo-local px-3 py-1.5 rounded-lg border border-slate-600 hover:border-emerald-500">Probar con datos de ejemplo</button>
     </div>
+  </section>
+
+  <!-- CARGA MANUAL DE CONTROLES (mensaje de WhatsApp) -->
+  <section class="panel p-4 space-y-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div><h2 class="font-semibold text-base">Cargar controles del día</h2>
+        <p class="text-slate-400 text-sm">Pegá el mensaje de WhatsApp tal cual lo enviaron. Antes de guardar vas a ver una vista previa para revisar.</p></div>
+      <div class="flex flex-wrap gap-3 text-sm">
+        <label class="flex flex-col gap-1">Informó<input id="wInformo" list="dlInformo" type="text" class="inp w-56" placeholder="Quién envió el mensaje" autocomplete="off"><datalist id="dlInformo"></datalist></label>
+        <label class="flex flex-col gap-1">Hora<input id="wHora" type="time" class="inp"></label>
+      </div>
+    </div>
+    <textarea id="wMsg" rows="8" class="inp w-full font-mono text-sm" placeholder="02/11/2026&#10;&#10;Móvil: 481&#10;Km: 73934&#10;Estado: 5/5&#10;Luces: 5/5&#10;Tarjeta: Si&#10;Combustible: full&#10;Limpieza: 5/5&#10;Novedades:"></textarea>
+    <div class="flex flex-wrap gap-2 items-center text-sm">
+      <button id="wParse" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">Analizar mensaje</button>
+      <button id="wClear" class="px-3 py-1.5 rounded-lg border border-slate-600 hover:border-emerald-500">Limpiar</button>
+      <button id="wUndo" class="hidden px-3 py-1.5 rounded-lg border border-slate-600 hover:border-red-500">Deshacer última carga</button>
+      <span id="wEstado" class="text-slate-300" role="status"></span>
+    </div>
+    <div id="wOut" class="space-y-3"></div>
   </section>
 
   <!-- FILTROS (afectan a todo el dashboard) -->
@@ -136,6 +164,20 @@
   </footer>
 </div>
 
+<!-- Inicio de sesión (solo aparece si Firebase está configurado) -->
+<div id="login" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 overflow-auto" style="background:#0a1020">
+  <form id="loginForm" class="panel p-6 w-full max-w-sm space-y-3">
+    <img id="loginLogo" alt="ETAC" class="h-10 w-auto">
+    <h2 class="text-lg font-semibold">Automotores Punilla</h2>
+    <p class="text-slate-400 text-sm">Ingresá con tu usuario para ver y cargar los controles de la flota.</p>
+    <label class="flex flex-col gap-1 text-sm">Email<input id="loginMail" type="email" required autocomplete="username" class="inp"></label>
+    <label class="flex flex-col gap-1 text-sm">Contraseña<input id="loginPass" type="password" required autocomplete="current-password" class="inp"></label>
+    <p id="loginErr" class="text-sm text-amber-400 min-h-[1.25rem]" role="alert"></p>
+    <button id="loginBtn" class="w-full px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">Ingresar</button>
+    <button type="button" id="loginReset" class="w-full text-sm text-slate-400 underline hover:text-emerald-400">Olvidé mi contraseña</button>
+  </form>
+</div>
+
 <!-- Vista del informe (se superpone al dashboard; al imprimir solo sale la hoja) -->
 <div id="reportOverlay" class="hidden fixed inset-0 z-50 overflow-auto p-4" style="background:rgba(5,9,20,.88)">
   <div class="max-w-4xl mx-auto">
@@ -157,17 +199,93 @@ const KEYWORDS = [   // [etiqueta, patrón sobre texto sin tildes y en minúscul
   ['Bieleta', /bieleta/], ['Sin batería', /sin bater/], ['Ratas', /\bratas?\b/]
 ];
 const PER_PAGE = 10;
-const LS_KEY = 'punilla_flota_v1';   // clave donde se guardan los datos en este navegador
-let DATA = [], charts = {}, page = 1;
+const KM_MAX_DIA = 500;   // km máximos razonables por día entre dos controles (sirve para detectar errores de tipeo al cargar)
 
-/* ============ PERSISTENCIA (localStorage) ============ */
-function guardar(){ try { localStorage.setItem(LS_KEY, JSON.stringify({guardado:new Date().toISOString(), data:DATA})); return true; } catch (e) { return false; } }
-function restaurar(){
+// ---- FIREBASE: pegá acá la configuración de tu proyecto (ver SETUP_FIREBASE.md).
+// ---- Si queda vacía, la app funciona en "modo local": los datos quedan solo en el navegador.
+const FIREBASE_CONFIG = { apiKey:'', authDomain:'', projectId:'', storageBucket:'', messagingSenderId:'', appId:'' };
+const CLOUD_CFG = !!(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId);
+const CLOUD = CLOUD_CFG && typeof firebase !== 'undefined';
+let fbAuth = null, fbDb = null, fbUnsub = null, USER = null;
+
+/* ============ MODELO DE DATOS ============ */
+// RAWS = fuente de verdad: un objeto por control, con las mismas columnas del Excel "Control móviles"
+//   { id, fecha:'AAAA-MM-DD', hora:'HH:MM', informo, movil:'481', km:number|null, estado, luces, tarjeta,
+//     combustible, limpieza, novedades, kit, obsDatos, guardia, origen:'excel'|'whatsapp', _key }
+// DATA = versión normalizada (derivada de RAWS) que usan KPIs, gráficos, tabla e informes.
+let RAWS = [], DATA = [], DEMO = false, charts = {}, page = 1, lastUndo = null;
+
+function normalizar(w, idx){
+  const nov = String(w.novedades || '').trim(), od = String(w.obsDatos || '').trim();
+  const obs = [nov, od].filter(Boolean).join(' · ');
+  return { key:w._key, id:Number(w.id) || 0, idx, fecha:w.fecha, hora:w.hora || '', movil:String(w.movil),
+    informo:String(w.informo || '').trim(), guardia:cleanGuardia(w.guardia || ''), nov,
+    km:(w.km === '' || w.km == null) ? null : Number(w.km), comb:cleanComb(w.combustible),
+    estado:cleanEstado(w.estado, obs), luces:String(w.luces || '').trim(), obs };
+}
+function rebuild(){
+  RAWS.sort((a,b) => String(a.fecha).localeCompare(String(b.fecha)) || (Number(a.id)||0) - (Number(b.id)||0) || String(a._key).localeCompare(String(b._key)));
+  DATA = RAWS.map(normalizar);
+}
+// Clave estable de cada control: sirve para no duplicar registros al volver a importar el mismo Excel
+function hash53(str){
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0, ch; i < str.length; i++) { ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507); h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507); h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+const claveRaw = w => `${w.fecha}_${w.movil}_` + hash53([w.hora,w.km,w.informo,w.estado,w.luces,w.tarjeta,w.combustible,w.limpieza,w.novedades,w.kit,w.obsDatos].map(x => String(x ?? '').trim()).join('|'));
+
+/* ============ ALMACENAMIENTO: local (navegador) o nube (Firebase) ============ */
+const LS_KEY = 'punilla_flota_v2', LS_OLD = 'punilla_flota_v1';
+function persistirLocal(){
+  if (DEMO || CLOUD) return true;
+  try { localStorage.setItem(LS_KEY, JSON.stringify({guardado:new Date().toISOString(), raws:RAWS})); return true; } catch (e) { return false; }
+}
+function rawDesdeInterno(r){   // migra datos guardados con la versión anterior de la app
+  return { id:r.id || 0, fecha:r.fecha, hora:'', informo:r.informo || '', movil:r.movil, km:r.km,
+    estado:r.estado === 'fuera' ? 'fuera de servicio' : r.estado === 'sd' ? '' : 'operativo', luces:r.luces || '', tarjeta:'',
+    combustible:(r.comb && r.comb.txt !== '—') ? r.comb.txt : '', limpieza:'', novedades:r.nov || '', kit:'',
+    obsDatos:String(r.obs || '').split(' · ').filter(x => /km dudoso/i.test(x)).join(' · '), guardia:r.guardia || '', origen:'excel' };
+}
+function restaurarLocal(){
   try {
     const j = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
-    if (j && Array.isArray(j.data) && j.data.length) { DATA = j.data; setData(`Datos guardados en este navegador: ${DATA.length} registros (cargados el ${new Date(j.guardado).toLocaleString('es-AR')}).`); return true; }
+    if (j && Array.isArray(j.raws) && j.raws.length) { RAWS = j.raws; rebuild(); setData(`Datos guardados en este navegador: ${DATA.length} registros (cargados el ${new Date(j.guardado).toLocaleString('es-AR')}).`); return true; }
+    const v1 = JSON.parse(localStorage.getItem(LS_OLD) || 'null');
+    if (v1 && Array.isArray(v1.data) && v1.data.length) {
+      RAWS = v1.data.map(rawDesdeInterno); RAWS.forEach(w => w._key = claveRaw(w)); persistirLocal(); rebuild();
+      setData(`Datos guardados en este navegador: ${DATA.length} registros (migrados de la versión anterior).`); return true;
+    }
   } catch (e) {}
   return false;
+}
+// Único punto de escritura: agrega/reemplaza (add) y borra (del, lista de claves). En la nube escribe en Firestore
+// y la pantalla se actualiza sola cuando Firebase avisa el cambio; en modo local guarda en el navegador.
+async function commit(add, del){
+  add = add || []; del = del || [];
+  add.forEach(w => { w._key = w._key || claveRaw(w); });
+  if (CLOUD && !DEMO) {
+    if (!USER) throw new Error('Iniciá sesión para guardar.');
+    const ops = [...del.map(k => ['d', k]), ...add.map(w => ['s', w])], col = fbDb.collection('controles');
+    for (let i = 0; i < ops.length; i += 400) {
+      const b = fbDb.batch();
+      ops.slice(i, i + 400).forEach(([t, x]) => {
+        if (t === 'd') { b.delete(col.doc(x)); return; }
+        const d = {}; Object.keys(x).forEach(k => { if (k !== '_key' && x[k] !== undefined) d[k] = x[k]; });
+        if (!d.creado) d.creado = firebase.firestore.FieldValue.serverTimestamp();
+        if (!d.creadoPor) d.creadoPor = USER.email || '';
+        b.set(col.doc(x._key), d);
+      });
+      await b.commit();
+    }
+    return true;
+  }
+  const dk = new Set(del); RAWS = RAWS.filter(w => !dk.has(w._key));
+  const m = new Map(RAWS.map(w => [w._key, w]));
+  add.forEach(w => { if (!w.creado) w.creado = new Date().toISOString(); m.set(w._key, w); });
+  RAWS = [...m.values()]; const ok = persistirLocal(); rebuild(); return ok;
 }
 
 /* ============ UTILIDADES ============ */
@@ -180,9 +298,10 @@ const fmtNum = n => Math.round(n).toLocaleString('es-AR');
 /* ============ 1. LECTURA Y SANITIZACIÓN DEL EXCEL ============ */
 // Detecta qué columna del Excel corresponde a cada campo, aunque el encabezado cambie de nombre.
 const FIELDS = [
-  ['fecha',/fecha|^dia/], ['movil',/movil|unidad|interno|vehic/], ['km',/^km|kilometr|odometro/],
+  ['fecha',/fecha|^dia/], ['hora',/^hora/], ['movil',/movil|unidad|interno|vehic/], ['km',/^km|kilometr|odometro/],
   ['comb',/combust|nafta|tanque/], ['estado',/estado|situacion|operativ/], ['guardia',/guardia|turno/],
-  ['luces',/luz|luces/], ['fisico',/fisic|novedad|carroc/], ['obs',/observ|coment|detalle|nota/], ['id',/^id$/], ['informo',/informo|informa|reporta|chofer/]
+  ['luces',/luz|luces/], ['tarjeta',/tarjeta/], ['limpieza',/limpie/], ['kit',/^kit/],
+  ['fisico',/fisic|novedad|carroc/], ['obs',/observ|coment|detalle|nota/], ['id',/^id$/], ['informo',/informo|informa|reporta|chofer/]
 ];
 function mapHeaders(keys){
   const m = {};
@@ -198,6 +317,10 @@ function cleanFecha(v){
   if (m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/)) { let y = +m[3]; if (y < 100) y += 2000; return y+'-'+pad(m[2])+'-'+pad(m[1]); }
   if (m = s.match(/^\d{4}-\d{2}-\d{2}/)) return m[0];
   return null;
+}
+function cleanHora(v){                                                                                // hora de Excel (fracción del día) o texto "07:37:31" -> "07:37"
+  if (typeof v === 'number') { const f = v - Math.floor(v); if (f === 0) return ''; const m = Math.floor(f*1440 + 0.01) % 1440; return pad(Math.floor(m/60)) + ':' + pad(m%60); }
+  const m = String(v ?? '').match(/(\d{1,2}):(\d{2})/); return m ? pad(m[1]) + ':' + m[2] : '';
 }
 const cleanMovil = v => { const m = String(v).match(/\d{3}/); return m ? m[0] : null; };          // "Móvil 483" -> "483"
 function cleanKm(v){                                                                                  // "45.230 km" -> 45230
@@ -225,30 +348,31 @@ function cleanEstado(v, obs){                    // 'fuera' | 'operativo' | 'sd'
 }
 const cleanGuardia = v => { const m = norm(v).match(/\b([abc])\b/); return m ? m[1].toUpperCase() : ''; };
 
-// Convierte las filas crudas de una hoja en registros limpios
+// Convierte las filas de una hoja en registros "raw" (mismo formato que se guarda en el sistema)
 function parseRows(rows){
   const ok = []; let skipped = 0;
   if (!rows.length) return {ok, skipped, valid:false};
   const m = mapHeaders(Object.keys(rows[0]));
   // Solo se usan hojas de controles diarios (con Fecha, Móvil, Km y Estado): así se ignoran Resumen, Salidas y Regresos
   if (!(m.fecha && m.movil && m.km && m.estado)) return {ok, skipped, valid:false};
-  rows.forEach((r, idx) => {
+  const T = v => String(v ?? '').trim();
+  rows.forEach(r => {
     const g = f => m[f] ? r[m[f]] : '';
     const fecha = cleanFecha(g('fecha')), movil = cleanMovil(g('movil'));
     if (!fecha || !movil) { skipped++; return; }
-    const obs = [g('fisico'), g('obs')].map(x => String(x).trim()).filter(Boolean).join(' · ');
-    ok.push({ fecha, movil, id:Number(g('id')) || 0, idx, informo:String(g('informo')).trim(), nov:String(g('fisico')).trim(), guardia:cleanGuardia(g('guardia')),
-              km:cleanKm(g('km')), comb:cleanComb(g('comb')), estado:cleanEstado(g('estado'), obs), luces:String(g('luces')).trim(), obs });
+    ok.push({ id:Number(g('id')) || 0, fecha, hora:cleanHora(g('hora')), informo:T(g('informo')), movil, km:cleanKm(g('km')),
+      estado:T(g('estado')), luces:T(g('luces')), tarjeta:T(g('tarjeta')), combustible:T(g('comb')), limpieza:T(g('limpieza')),
+      novedades:T(g('fisico')), kit:T(g('kit')), obsDatos:T(g('obs')), guardia:T(g('guardia')), origen:'excel' });
   });
   return {ok, skipped, valid:true};
 }
 
-// Lee uno o varios archivos con SheetJS, une todas las hojas y elimina duplicados
+// Lee uno o varios archivos con SheetJS (aquí se procesa el Excel), une las hojas de controles y sube/guarda los datos
 async function loadFiles(files){
   let all = [], skipped = 0; const used = new Set();
   try {
     for (const f of files) {
-      const wb = XLSX.read(await f.arrayBuffer(), {type:'array', cellDates:true});
+      const wb = XLSX.read(await f.arrayBuffer(), {type:'array'});
       for (const name of wb.SheetNames) {
         const p = parseRows(XLSX.utils.sheet_to_json(wb.Sheets[name], {defval:'', raw:true}));
         if (!p.valid) continue;
@@ -257,11 +381,22 @@ async function loadFiles(files){
     }
   } catch (e) { $('status').textContent = 'No se pudo leer el archivo: ' + e.message; return; }
   if (!all.length) { $('status').textContent = 'No encontré una hoja con las columnas Fecha, Móvil, Km y Estado.'; return; }
-  if ($('merge').checked) all = DATA.concat(all);   // modo "sumar": une lo guardado con el archivo nuevo
-  const seen = new Set();
-  DATA = all.filter(r => { const k = [r.fecha,r.movil,r.km,r.informo,r.estado,r.obs].join('|'); if (seen.has(k)) return false; seen.add(k); return true; });
-  const msg = `${DATA.length} registros cargados · hoja(s): ${[...used].join(', ')}` + (skipped ? ` · ${skipped} filas descartadas (sin fecha o móvil)` : '');
-  setData(msg + (guardar() ? ' · guardado en este navegador' : ' · no se pudo guardar (sin espacio o almacenamiento bloqueado)'));
+  const uniq = new Map(); all.forEach(w => { w._key = claveRaw(w); uniq.set(w._key, w); });   // elimina duplicados exactos
+  const lista = [...uniq.values()];
+  const detalle = `hoja(s): ${[...used].join(', ')}` + (skipped ? ` · ${skipped} filas descartadas (sin fecha o móvil)` : '');
+  if (CLOUD && !DEMO) {                                                                      // nube: solo se suben los registros que todavía no están
+    const ex = new Set(RAWS.map(w => w._key)), nuevos = lista.filter(w => !ex.has(w._key));
+    if (!nuevos.length) { $('status').textContent = `Todos los registros del archivo ya estaban en la nube (${lista.length}).`; return; }
+    if (!confirm(`Se van a subir ${nuevos.length} registros nuevos a la nube (${lista.length - nuevos.length} ya estaban y se omiten). ¿Continuar?`)) return;
+    $('status').textContent = `Subiendo ${nuevos.length} registros a la nube…`;
+    try { await commit(nuevos, []); $('status').textContent = `Listo: se subieron ${nuevos.length} registros a la nube · ${detalle}`; }
+    catch (e) { $('status').textContent = 'No se pudieron subir los datos: ' + errMsg(e); }
+    return;
+  }
+  const antes = DEMO ? 0 : RAWS.length; DEMO = false;
+  if ($('merge').checked && antes) await commit(lista, []);          // modo "sumar": une lo guardado con el archivo nuevo
+  else { RAWS = lista; persistirLocal(); rebuild(); }
+  setData(`${DATA.length} registros cargados · ${detalle}` + (persistirLocal() ? ' · guardado en este navegador' : ' · no se pudo guardar (sin espacio o almacenamiento bloqueado)'));
 }
 
 /* ============ 2. MÉTRICAS ============ */
@@ -434,6 +569,263 @@ function abrirInforme(){
   $('reportOverlay').classList.remove('hidden'); $('reportOverlay').scrollTop = 0;
 }
 
+/* ============ 5. CARGA MANUAL DESDE WHATSAPP ============ */
+// Etiqueta del mensaje -> campo del registro
+const ETQ = [
+  [/^(km|kilometraje|kilometros)$/, 'km'], [/^estado$/, 'estado'], [/^(luces|luz)$/, 'luces'], [/^tarjeta$/, 'tarjeta'],
+  [/^(combustible|nafta)$/, 'combustible'], [/^limpieza$/, 'limpieza'], [/^novedad(es)?$/, 'novedades'],
+  [/^kit( forestal)?$/, 'kit'], [/^agua$/, 'agua']
+];
+const hoyISO = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); };
+const horaAhora = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const diasEntre = (a, b) => Math.round((new Date(b+'T00:00:00Z') - new Date(a+'T00:00:00Z')) / 864e5);
+function fechaValida(d, m, y){ if (y < 100) y += 2000; const t = new Date(Date.UTC(y, m-1, d)); return t.getUTCFullYear() === y && t.getUTCMonth() === m-1 && t.getUTCDate() === d ? y+'-'+pad(m)+'-'+pad(d) : null; }
+
+// Km del mensaje: solo acepta números ("73934", "73.934", "73934 km"); lo demás queda marcado para corregir a mano
+function kmEstricto(txt){
+  const s = String(txt ?? '').trim(); if (!s) return {km:null};
+  const m = s.match(/^(\d{1,3}(?:[.,\s]\d{3})+|\d+)\s*(?:kms?)?\.?$/i);
+  return m ? {km:parseInt(m[1].replace(/[.,\s]/g,''), 10)} : {km:null, error:`Km ilegible: «${s}»`};
+}
+
+// Lee el mensaje de WhatsApp y devuelve un registro por cada bloque "Móvil: ..."
+//  - La fecha es la línea con dd/mm/aaaa (puede haber varias fechas en el mismo pegado).
+//  - Si el mensaje trae el encabezado de WhatsApp "[15/7/26, 8:15 AM] Nombre:" se toman la hora y quién informó.
+//  - Dentro de un bloque, "Combustible" y "Agua" después de "Kit:" son del kit forestal; "Novedades" y "Novedad" se unen en una sola.
+function parsearWhatsApp(texto){
+  const lineas = String(texto || '').replace(/[‎‏‪-  ﻿]/g, ' ').replace(/\r/g, '').split('\n');
+  const regs = [], avisos = []; let fecha = null, hora = '', informo = '', cur = null, ultimo = '', blanco = false, inKit = false;
+  const cierra = () => { if (cur) regs.push(finalizar(cur)); cur = null; };
+  const nuevo = (movil) => ({ movil, fecha, f:{}, tiene:{}, kit:{}, nov:[], extras:[], av:[] });
+  const val = v => { v = String(v || '').trim(); return /^[-–.]+$/.test(v) ? '' : v; };
+  for (const raw of lineas) {
+    let l = raw.replace(/\*/g, '').trim();
+    if (!l) { blanco = true; continue; }
+    const h = l.match(/^\[?\d{1,2}\/\d{1,2}\/\d{2,4},?\s+(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap])?\.?\s?m?\.?\]?\s*(?:-\s*)?(.+?):\s*(.*)$/i);
+    if (h) {                                                  // encabezado de WhatsApp
+      if (!hora) { let hh = +h[1]; if (/p/i.test(h[3]||'') && hh < 12) hh += 12; if (/a/i.test(h[3]||'') && hh === 12) hh = 0; hora = pad(hh) + ':' + h[2]; }
+      if (!informo) informo = h[4].trim();
+      l = h[5].trim(); if (!l) continue;
+    }
+    const d = l.match(/^(?:fecha\s*[:\-]?\s*)?(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})\s*$/i);
+    if (d) {                                                  // línea de fecha: cierra el bloque anterior
+      cierra(); const f = fechaValida(+d[1], +d[2], +d[3]);
+      if (f) fecha = f; else avisos.push(`Fecha inválida: «${l}»`);
+      blanco = false; continue;
+    }
+    const mv = norm(l).match(/^movil\s*[:\-]?\s*(\d{3})\b/);
+    if (mv) { cierra(); cur = nuevo(mv[1]); inKit = false; ultimo = ''; blanco = false; continue; }
+    if (!cur) continue;                                       // texto suelto antes del primer móvil
+    const c = l.match(/^([^:]{1,30}?)\s*:\s*(.*)$/);
+    const etq = c ? ETQ.find(e => e[0].test(norm(c[1]))) : null;
+    if (etq) {
+      const campo = etq[1], v = val(c[2]); blanco = false;
+      if (campo === 'kit') { inKit = true; cur.kit.estado = v; ultimo = 'kit'; }
+      else if (campo === 'agua') { cur.kit.agua = v; ultimo = 'agua'; }
+      else if (campo === 'novedades') { cur.nov.push(v); ultimo = 'novedades'; }
+      else if (campo === 'combustible' && (inKit || cur.tiene.combustible)) {
+        cur.kit.combustible = v; ultimo = 'kit-combustible';
+        if (!inKit) cur.av.push('Combustible repetido: se tomó como combustible del kit forestal');
+      } else { cur.f[campo] = v; cur.tiene[campo] = true; ultimo = campo; }
+    } else if (ultimo === 'novedades' && !blanco) {          // la novedad sigue en la línea siguiente
+      cur.nov[cur.nov.length-1] = ((cur.nov[cur.nov.length-1] || '') + ' ' + l).trim();
+    } else { cur.extras.push(l); cur.av.push(`Línea no reconocida: «${l}»`); blanco = false; }
+  }
+  cierra();
+  const hoy = hoyISO();
+  regs.forEach(r => { if (!r.fecha) { r.fecha = hoy; r.avP.unshift('El mensaje no traía fecha: se usó la de hoy'); } });
+  return { regs, hora, informo, avisos };
+}
+function finalizar(c){
+  const kit = [c.kit.estado, c.kit.combustible && ('combustible ' + c.kit.combustible), c.kit.agua && ('agua ' + c.kit.agua)].filter(Boolean).join(' · ');
+  const nov = [...new Set(c.nov.map(x => x.trim()).filter(Boolean))].join(' · ');
+  const g = k => c.f[k] || '';
+  return { fecha:c.fecha, movil:c.movil, kmTxt:g('km'), estado:g('estado'), luces:g('luces'), tarjeta:g('tarjeta'), combustible:g('combustible'),
+    limpieza:g('limpieza'), novedades:nov, kit, extras:c.extras, avP:c.av, existentes:[], dup:'omitir' };
+}
+
+/* ---- Validaciones de la vista previa (no bloquean: avisan) ---- */
+function existentesDe(r){ return DATA.filter(x => x.movil === String(r.movil) && x.fecha === r.fecha); }
+function vecinosKm(movil, fecha){      // último km anterior y primer km posterior a esa fecha para ese móvil
+  let prev = null, next = null;
+  for (let i = DATA.length - 1; i >= 0; i--) { const x = DATA[i]; if (x.movil === movil && x.km != null && x.fecha < fecha) { prev = x; break; } }
+  for (let i = 0; i < DATA.length; i++) { const x = DATA[i]; if (x.movil === movil && x.km != null && x.fecha > fecha) { next = x; break; } }
+  return {prev, next};
+}
+function avisosDe(r){
+  const av = [], A = (n, campo, msg) => av.push({n, campo, msg}), mv = String(r.movil).trim();
+  (r.avP || []).forEach(m => A('warn', '', m));
+  const k = kmEstricto(r.kmTxt);
+  if (k.error) A('error', 'kmTxt', k.error); else if (k.km == null) A('error', 'kmTxt', 'Falta el km');
+  if (!/^\d{3}$/.test(mv)) A('error', 'movil', 'Número de móvil inválido'); else if (!MOVILES.includes(mv)) A('warn', 'movil', 'Este móvil no está en la lista de la flota');
+  if (!r.fecha) A('error', 'fecha', 'Falta la fecha');
+  else if (r.fecha > hoyISO()) A('warn', 'fecha', 'La fecha es posterior a hoy');
+  else if (diasEntre(r.fecha, hoyISO()) > 60) A('warn', 'fecha', 'La fecha es de hace más de 60 días');
+  if (k.km != null && r.fecha && /^\d{3}$/.test(mv)) {
+    const {prev, next} = vecinosKm(mv, r.fecha);
+    if (prev && k.km < prev.km) A('error', 'kmTxt', `Menor que el último km registrado (${fmtNum(prev.km)} el ${fmtFecha(prev.fecha)})`);
+    else if (prev && k.km - prev.km > KM_MAX_DIA * Math.max(1, diasEntre(prev.fecha, r.fecha))) A('warn', 'kmTxt', `Salto de ${fmtNum(k.km - prev.km)} km desde el ${fmtFecha(prev.fecha)}: revisá que no sea un error de tipeo`);
+    if (next && k.km > next.km) A('error', 'kmTxt', `Mayor que un control posterior (${fmtNum(next.km)} el ${fmtFecha(next.fecha)})`);
+  }
+  [['estado','Estado'],['luces','Luces'],['tarjeta','Tarjeta'],['combustible','Combustible'],['limpieza','Limpieza']].forEach(([f, n]) => { if (!String(r[f] || '').trim()) A('warn', f, n + ' sin completar'); });
+  const es = norm(r.estado);
+  if (es && cleanEstado(r.estado, '') === 'fuera') A('info', 'estado', 'Estado: fuera de servicio');
+  else if (es && !/^(5\/5|ok|operativo|bien|op)$/.test(es)) A('warn', 'estado', `Estado «${r.estado}»: se va a registrar como operativo`);
+  const hits = alertHits({obs:r.novedades, luces:r.luces}); if (hits.length) A('info', 'novedades', 'Alerta crítica: ' + hits.join(', '));
+  if (PREV && PREV.regs.some(x => x !== r && String(x.movil).trim() === mv && x.fecha === r.fecha)) A('warn', 'movil', 'Este móvil aparece más de una vez en el mensaje');
+  if (r.existentes.length) { const igual = r.existentes.some(x => x.km === k.km);
+    A('warn', '', `Ya hay ${r.existentes.length} control(es) de este móvil el ${fmtFecha(r.fecha)}${igual ? ' con el mismo km: parece el mismo control' : ''}. Elegí qué hacer.`); }
+  return av;
+}
+
+/* ---- Vista previa ---- */
+let PREV = null;
+function cardHTML(r, i){
+  const inp = (f, label) => `<label class="flex flex-col gap-1 text-xs text-slate-400">${label}<input data-i="${i}" data-f="${f}" value="${esc(r[f])}" class="inp text-sm text-slate-100 w-full" autocomplete="off"></label>`;
+  return `<div id="wc${i}" class="rounded-lg border border-slate-700 p-3 space-y-2">
+    <div class="flex flex-wrap items-end justify-between gap-2">
+      <div class="flex gap-2"><label class="flex flex-col gap-1 text-xs text-slate-400">Móvil<input data-i="${i}" data-f="movil" value="${esc(r.movil)}" class="inp text-sm text-slate-100 w-20" inputmode="numeric"></label>
+        <label class="flex flex-col gap-1 text-xs text-slate-400">Fecha<input type="date" data-i="${i}" data-f="fecha" value="${esc(r.fecha)}" class="inp text-sm text-slate-100"></label></div>
+      <label class="dupbox hidden flex flex-col gap-1 text-xs text-slate-400">Ya existe un control
+        <select data-i="${i}" data-f="dup" class="inp text-sm text-slate-100"><option value="omitir">Omitir</option><option value="reemplazar">Reemplazar</option><option value="agregar">Agregar igual</option></select></label>
+    </div>
+    <div class="grid grid-cols-2 gap-2">${inp('kmTxt','Km')}${inp('estado','Estado')}${inp('luces','Luces')}${inp('tarjeta','Tarjeta')}${inp('combustible','Combustible')}${inp('limpieza','Limpieza')}</div>
+    <label class="flex flex-col gap-1 text-xs text-slate-400">Novedades<textarea data-i="${i}" data-f="novedades" rows="2" class="inp text-sm text-slate-100 w-full">${esc(r.novedades)}</textarea></label>
+    ${inp('kit','Kit forestal')}
+    <div class="av space-y-0.5 text-xs"></div></div>`;
+}
+function revalidar(i){
+  const r = PREV.regs[i], card = $('wc' + i), av = avisosDe(r);
+  card.querySelectorAll('[data-f]').forEach(el => el.classList.remove('err', 'warn'));
+  av.filter(a => a.n === 'warn').forEach(a => { const el = card.querySelector(`[data-f="${a.campo}"]`); if (el) el.classList.add('warn'); });
+  av.filter(a => a.n === 'error').forEach(a => { const el = card.querySelector(`[data-f="${a.campo}"]`); if (el) el.classList.add('err'); });
+  card.querySelector('.av').innerHTML = av.map(a => `<p class="${a.n === 'error' ? 'text-red-400' : a.n === 'warn' ? 'text-amber-400' : 'text-sky-300'}">${a.n === 'error' ? '✖' : a.n === 'warn' ? '⚠' : 'ℹ'} ${esc(a.msg)}</p>`).join('') || '<p class="text-emerald-400">✔ Sin avisos</p>';
+  card.querySelector('.dupbox').classList.toggle('hidden', !r.existentes.length);
+  card.querySelector('[data-f="dup"]').value = r.dup;
+  r._err = av.filter(a => a.n === 'error').length; r._warn = av.filter(a => a.n === 'warn').length;
+  card.classList.toggle('border-red-500', r._err > 0); card.classList.toggle('border-slate-700', r._err === 0);
+}
+const aGuardar = () => PREV.regs.filter(r => !(r.existentes.length && r.dup === 'omitir'));
+function resumen(){
+  const g = aGuardar(), faltan = MOVILES.filter(m => !PREV.regs.some(r => String(r.movil).trim() === m));
+  $('wResumen').innerHTML = `<b>${PREV.regs.length}</b> móviles detectados · <b>${g.length}</b> a guardar · <span class="${PREV.regs.some(r => r._err) ? 'text-red-400' : ''}">${PREV.regs.filter(r => r._err).length} con errores</span> · <span class="${PREV.regs.some(r => r._warn) ? 'text-amber-400' : ''}">${PREV.regs.filter(r => r._warn).length} con avisos</span>`
+    + (faltan.length ? `<br><span class="text-amber-400">⚠ No vinieron en el mensaje: ${faltan.join(', ')}</span>` : '')
+    + PREV.avisos.map(a => `<br><span class="text-amber-400">⚠ ${esc(a)}</span>`).join('');
+  $('wSave').textContent = `Guardar ${g.length} control${g.length === 1 ? '' : 'es'}`; $('wSave').disabled = !g.length; $('wSave').classList.toggle('opacity-40', !g.length);
+}
+function analizarMensaje(){
+  const txt = $('wMsg').value;
+  if (!txt.trim()) { $('wEstado').textContent = 'Pegá primero el mensaje de WhatsApp.'; return; }
+  const p = parsearWhatsApp(txt);
+  if (!p.regs.length) { PREV = null; $('wOut').innerHTML = ''; $('wEstado').textContent = 'No encontré ningún bloque "Móvil: ...". Revisá que el mensaje esté completo.'; return; }
+  if (p.hora && !$('wHora').dataset.manual) $('wHora').value = p.hora;
+  if (p.informo && !$('wInformo').value.trim()) $('wInformo').value = p.informo;
+  p.regs.forEach(r => { r.existentes = existentesDe(r); r.dup = 'omitir'; });
+  PREV = p; $('wEstado').textContent = '';
+  $('wOut').innerHTML = `<div id="wResumen" class="text-sm"></div><div class="grid md:grid-cols-2 xl:grid-cols-3 gap-3">${p.regs.map(cardHTML).join('')}</div>
+    <div class="flex flex-wrap gap-2"><button id="wSave" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"></button>
+    <button id="wCancel" class="px-3 py-1.5 rounded-lg border border-slate-600 hover:border-emerald-500">Cancelar</button></div>`;
+  p.regs.forEach((r, i) => revalidar(i)); resumen();
+}
+async function guardarCarga(){
+  if (!PREV) return;
+  const sel = aGuardar(); if (!sel.length) return;
+  const malos = sel.filter(r => r._err);
+  if (malos.length && !confirm(`Hay ${malos.length} control(es) con errores (móvil ${malos.map(r => r.movil).join(', ')}). ¿Guardar igual?`)) return;
+  const informo = $('wInformo').value.trim();
+  if (!informo && !confirm('No indicaste quién informó. ¿Guardar igual?')) return;
+  const hora = $('wHora').value || horaAhora(); let sig = Math.max(0, ...RAWS.map(w => Number(w.id) || 0));
+  const adds = sel.map(r => { const k = kmEstricto(r.kmTxt), od = [];
+    if (k.error) od.push(`Km dudoso en el chat: "${String(r.kmTxt).trim()}"`);
+    (r.extras || []).forEach(x => od.push('Línea sin clasificar: ' + x));
+    return { id:++sig, fecha:r.fecha, hora, informo, movil:String(r.movil).trim(), km:k.km, estado:String(r.estado).trim(), luces:String(r.luces).trim(),
+      tarjeta:String(r.tarjeta).trim(), combustible:String(r.combustible).trim(), limpieza:String(r.limpieza).trim(), novedades:String(r.novedades).trim(),
+      kit:String(r.kit).trim(), obsDatos:od.join(' · '), guardia:'', origen:'whatsapp' }; });
+  const delKeys = sel.filter(r => r.existentes.length && r.dup === 'reemplazar').flatMap(r => r.existentes.map(x => x.key));
+  const reemplazados = RAWS.filter(w => delKeys.includes(w._key)).map(w => ({...w}));
+  $('wSave').disabled = true;
+  try {
+    await commit(adds, delKeys);
+    lastUndo = { keys:adds.map(w => w._key), reemplazados };
+    try { localStorage.setItem('punilla_informo', informo); } catch (e) {}
+    $('wEstado').textContent = `✔ Se guardaron ${adds.length} controles del ${[...new Set(adds.map(w => fmtFecha(w.fecha)))].join(', ')}.`
+      + (reemplazados.length ? ` Se reemplazaron ${reemplazados.length}.` : '') + (CLOUD ? ' Ya los ven los demás dispositivos.' : ' Quedaron guardados en este navegador.');
+    PREV = null; $('wOut').innerHTML = ''; $('wMsg').value = ''; $('wUndo').classList.remove('hidden');
+  } catch (e) { $('wSave').disabled = false; $('wEstado').textContent = 'No se pudo guardar: ' + errMsg(e); }
+}
+async function deshacerCarga(){
+  if (!lastUndo || !confirm('¿Deshacer la última carga? Se borran los controles que acabás de guardar' + (lastUndo.reemplazados.length ? ' y se restauran los que habías reemplazado.' : '.'))) return;
+  try { await commit(lastUndo.reemplazados, lastUndo.keys); lastUndo = null; $('wUndo').classList.add('hidden'); $('wEstado').textContent = 'Se deshizo la última carga.'; }
+  catch (e) { $('wEstado').textContent = 'No se pudo deshacer: ' + errMsg(e); }
+}
+function onEdit(e){
+  const t = e.target, i = t.dataset ? t.dataset.i : undefined; if (i === undefined || !PREV) return;
+  const r = PREV.regs[+i], f = t.dataset.f; r[f] = t.value;
+  if (f === 'fecha' || f === 'movil') { const antes = r.existentes.length; r.existentes = existentesDe(r); if (!antes && r.existentes.length) r.dup = 'omitir'; }
+  PREV.regs.forEach((_, j) => revalidar(j)); resumen();
+}
+
+/* ============ 6. EXPORTAR A EXCEL ============ */
+// Descarga el historial con las mismas columnas de la hoja "Control móviles" (más nuevo primero, como el original)
+function filasExport(){
+  const serial = f => { const [y, m, d] = f.split('-').map(Number); return Math.round(Date.UTC(y, m-1, d) / 864e5) + 25569; };
+  const horaNum = h => { const m = String(h || '').match(/^(\d{1,2}):(\d{2})/); return m ? (+m[1]*60 + +m[2]) / 1440 : ''; };
+  const asc = RAWS.map((w, i) => [i + 1, serial(w.fecha), horaNum(w.hora), w.informo || '', Number(w.movil), w.km == null ? '' : w.km, w.estado || '', w.luces || '',
+    w.tarjeta || '', w.combustible || '', w.limpieza || '', w.novedades || '', w.kit || '', w.obsDatos || '']);
+  return asc.reverse();
+}
+function exportarExcel(){
+  if (!RAWS.length) { $('status').textContent = 'No hay datos para exportar.'; return; }
+  const cab = ['Id','Fecha','Hora','Informó','Móvil','Km','Estado','Luces','Tarjeta','Combustible','Limpieza','Novedades','Kit forestal','Observación de datos'];
+  const filas = filasExport(), ws = XLSX.utils.aoa_to_sheet([cab, ...filas]);
+  for (let r = 1; r <= filas.length; r++) {
+    const f = ws['B' + (r+1)]; if (f) f.z = 'dd/mm/yyyy';
+    const h = ws['C' + (r+1)]; if (h && h.t === 'n') h.z = 'hh:mm';
+  }
+  ws['!cols'] = [6,12,8,26,8,10,16,34,10,14,14,44,24,30].map(w => ({wch:w}));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Control móviles');
+  XLSX.writeFile(wb, `Control_moviles_${hoyISO()}.xlsx`);
+  $('status').textContent = `Se descargó el Excel con ${filas.length} registros (hoja "Control móviles").`;
+}
+
+/* ============ 7. FIREBASE (inicio de sesión y datos compartidos) ============ */
+function errMsg(e){
+  const c = (e && (e.code || '')).toString();
+  if (c.includes('permission-denied')) return 'tu usuario no tiene permiso para esta acción (puede ser un usuario de solo lectura).';
+  if (c.includes('unavailable') || c.includes('network')) return 'no hay conexión con el servidor. Probá de nuevo.';
+  return (e && e.message) ? e.message : String(e);
+}
+function chip(){
+  const c = $('cloudChip');
+  if (CLOUD) c.innerHTML = USER ? `Datos en la nube · ${esc(USER.email)} · <button id="logout" class="underline hover:text-emerald-400">Salir</button>` : 'Datos en la nube · sin sesión';
+  else if (CLOUD_CFG) c.innerHTML = '<span class="text-red-400">No se pudo cargar Firebase (revisá la conexión): se muestran solo datos de este navegador.</span>';
+  else c.textContent = 'Modo local · los datos quedan solo en este navegador';
+}
+function iniciarNube(){
+  firebase.initializeApp(FIREBASE_CONFIG); fbAuth = firebase.auth(); fbDb = firebase.firestore();
+  try { fbDb.enablePersistence({synchronizeTabs:true}).catch(() => {}); } catch (e) {}      // copia sin conexión en el celular/PC
+  $('login').classList.remove('hidden');
+  fbAuth.onAuthStateChanged(u => {
+    USER = u; chip();
+    if (u) { $('login').classList.add('hidden'); escucharNube(); }
+    else { if (fbUnsub) { fbUnsub(); fbUnsub = null; } RAWS = []; rebuild(); setData('Iniciá sesión para ver los datos.'); $('login').classList.remove('hidden'); }
+  });
+}
+function escucharNube(){
+  if (fbUnsub) fbUnsub();
+  fbUnsub = fbDb.collection('controles').onSnapshot(snap => {                           // se actualiza solo cuando alguien carga datos
+    RAWS = snap.docs.map(d => Object.assign({}, d.data(), {_key:d.id})); rebuild();
+    setData(DATA.length ? `${DATA.length} registros en la nube · actualizado ${horaAhora()}` : 'La nube está vacía. Importá el Excel del historial con "Elegir archivo" o cargá un mensaje de WhatsApp.');
+  }, err => { $('status').textContent = 'No se pudieron leer los datos: ' + errMsg(err); });
+}
+function errLogin(e){
+  const c = (e.code || '');
+  if (/invalid-credential|wrong-password|user-not-found|invalid-email|invalid-login/.test(c)) return 'Email o contraseña incorrectos.';
+  if (c.includes('too-many-requests')) return 'Demasiados intentos. Esperá unos minutos y probá de nuevo.';
+  if (c.includes('network')) return 'Sin conexión. Probá de nuevo.';
+  return 'No se pudo ingresar (' + (c || e.message) + ').';
+}
+
 /* ============ EVENTOS ============ */
 function setData(msg){
   const sel = $('fMovil'), cur = sel.value;
@@ -444,6 +836,7 @@ function setData(msg){
   $('lGuardia').style.display = DATA.some(r => r.guardia) ? '' : 'none';   // el filtro Guardia solo aparece si el Excel trae esa columna
   const si = $('fInformo'), ci = si.value, is = [...new Set(DATA.map(r => r.informo).filter(Boolean))].sort();
   si.innerHTML = '<option value="">Todos</option>' + is.map(n => `<option>${esc(n)}</option>`).join(''); si.value = is.includes(ci) ? ci : '';
+  $('dlInformo').innerHTML = is.map(n => `<option value="${esc(n)}">`).join('');
   $('status').textContent = msg; page = 1; render();
 }
 ['fMovil','fGuardia','fInformo','fDesde','fHasta','fAgrup'].forEach(id => $(id).addEventListener('change', () => { page = 1; render(); }));
@@ -451,7 +844,19 @@ $('rGen').onclick = abrirInforme;
 $('rPrint').onclick = () => window.print();
 $('rClose').onclick = () => $('reportOverlay').classList.add('hidden');
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('rClose').onclick(); });
-$('clear').onclick = () => { try { localStorage.removeItem(LS_KEY); } catch (e) {} DATA = []; setData('Se borraron los datos guardados.'); };
+$('clear').onclick = () => { if (!confirm('¿Borrar los datos guardados en este navegador?')) return; try { localStorage.removeItem(LS_KEY); localStorage.removeItem(LS_OLD); } catch (e) {} DEMO = false; RAWS = []; rebuild(); setData('Se borraron los datos guardados.'); };
+$('wParse').onclick = analizarMensaje;
+$('wClear').onclick = () => { $('wMsg').value = ''; PREV = null; $('wOut').innerHTML = ''; $('wEstado').textContent = ''; };
+$('wUndo').onclick = deshacerCarga;
+$('wHora').addEventListener('input', () => { $('wHora').dataset.manual = '1'; });
+$('wOut').addEventListener('input', onEdit); $('wOut').addEventListener('change', onEdit);
+$('wOut').addEventListener('click', e => { if (e.target.id === 'wSave') guardarCarga(); if (e.target.id === 'wCancel') { PREV = null; $('wOut').innerHTML = ''; } });
+$('exportar').onclick = exportarExcel;
+$('cloudChip').addEventListener('click', e => { if (e.target.id === 'logout' && fbAuth) fbAuth.signOut(); });
+$('loginForm').onsubmit = e => { e.preventDefault(); $('loginErr').textContent = ''; $('loginBtn').disabled = true;
+  fbAuth.signInWithEmailAndPassword($('loginMail').value.trim(), $('loginPass').value).catch(err => { $('loginErr').textContent = errLogin(err); }).finally(() => { $('loginBtn').disabled = false; }); };
+$('loginReset').onclick = () => { const m = $('loginMail').value.trim(); if (!m) { $('loginErr').textContent = 'Escribí tu email arriba y volvé a tocar "Olvidé mi contraseña".'; return; }
+  fbAuth.sendPasswordResetEmail(m).then(() => { $('loginErr').textContent = 'Te enviamos un correo para cambiar la contraseña.'; }).catch(err => { $('loginErr').textContent = errLogin(err); }); };
 $('reset').onclick = () => { ['fMovil','fGuardia','fInformo','fDesde','fHasta'].forEach(id => $(id).value = ''); page = 1; render(); };
 $('prev').onclick = () => { page--; render(); };
 $('next').onclick = () => { page++; render(); };
@@ -461,20 +866,27 @@ drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add(
 drop.addEventListener('dragleave', () => drop.classList.remove('border-emerald-500'));
 drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('border-emerald-500'); loadFiles([...e.dataTransfer.files]); });
 
-// Datos de ejemplo para probar el diseño sin tener el Excel a mano
+// Datos de ejemplo para probar el diseño sin tener el Excel a mano (no se guardan)
 $('demo').onclick = () => {
   const guardias = ['A','B','C'], obsDemo = { '445':'Cuesta arrancar en frío', '483':'Ruido en bieleta delantera', '484':'Bieleta floja', '482':'Rueda desinflada', '481':'Ratas en el garaje' };
-  const kms = {}; MOVILES.forEach((m,i) => kms[m] = 30000 + i*4000); DATA = [];
+  const kms = {}; MOVILES.forEach((m,i) => kms[m] = 30000 + i*4000); DEMO = true; RAWS = [];
   for (let d = 0; d < 21; d++) { const f = new Date(Date.UTC(2026,9,5+d)).toISOString().slice(0,10);
     MOVILES.forEach((m,i) => { kms[m] += 40 + ((d*7 + i*13) % 90);
       const alerta = (d + i) % 9 === 0 && obsDemo[m], fuera = m === '483' && d > 16;
-      DATA.push({ fecha:f, movil:m, id:DATA.length, idx:0, informo:'Chofer de ejemplo', nov:(alerta ? obsDemo[m] : ''), guardia:guardias[(d+i)%3], km:kms[m], comb:cleanComb(['full','3/4','-2 líneas','1/2'][(d+i)%4]),
-        estado: fuera ? 'fuera' : 'operativo', luces:(d+i)%11===0 ? 'Luz baja izquierda quemada' : 'OK', obs: alerta ? obsDemo[m] : '' }); }); }
-  setData(`Datos de ejemplo: ${DATA.length} registros (no son reales y no se guardan)`);
+      RAWS.push({ _key:'demo' + RAWS.length, id:RAWS.length + 1, fecha:f, hora:'08:00', informo:'Chofer de ejemplo', movil:m, km:kms[m], estado:fuera ? 'fuera de servicio' : 'operativo',
+        luces:(d+i)%11===0 ? 'Luz baja izquierda quemada' : 'OK', tarjeta:'Si', combustible:['full','3/4','-2 líneas','1/2'][(d+i)%4], limpieza:'5/5',
+        novedades:alerta || '', kit:'', obsDatos:'', guardia:guardias[(d+i)%3], origen:'demo' }); }); }
+  rebuild(); setData(`Datos de ejemplo: ${DATA.length} registros (no son reales y no se guardan)`);
 };
 
 Chart.defaults.color = '#94a3b8'; Chart.defaults.borderColor = '#1d2b4a';
-if (!restaurar()) setData('Todavía no hay datos cargados.');
+// ---- Arranque
+document.querySelectorAll('.solo-local').forEach(el => el.classList.toggle('hidden', CLOUD));
+$('loginLogo').src = $('logo').src; $('wHora').value = horaAhora();
+try { $('wInformo').value = localStorage.getItem('punilla_informo') || ''; } catch (e) {}
+chip();
+if (CLOUD) iniciarNube();                                      // nube: los datos llegan por Firebase tras iniciar sesión
+else if (!restaurarLocal()) setData('Todavía no hay datos cargados.');
 </script>
 </body>
 </html>

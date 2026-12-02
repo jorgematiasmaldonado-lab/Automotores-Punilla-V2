@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===== EDITÁ ESTAS DOS LISTAS CON LOS EMAILS REALES (en minúscula) =====
+    // Editores: ven, cargan, corrigen y borran controles (ej.: el encargado y vos).
+    function esEditor() {
+      return request.auth != null && request.auth.token.email in [
+        'jorgematiasmaldonado@gmail.com',
+        'encargado@ejemplo.com'
+      ];
+    }
+    // Lectores: solo ven datos e informes (ej.: jefatura).
+    function esLector() {
+      return esEditor() || (request.auth != null && request.auth.token.email in [
+        'jefe@ejemplo.com'
+      ]);
+    }
+    // Chequeo mínimo de que lo que se guarda tiene forma de control
+    function datosValidos() {
+      let d = request.resource.data;
+      return d.fecha is string && d.fecha.size() == 10
+          && d.movil is string && d.movil.size() == 3
+          && (d.km == null || d.km is number)
+          && d.keys().size() < 30;
+    }
+
+    match /controles/{id} {
+      allow read: if esLector();
+      allow create, update: if esEditor() && datosValidos();
+      allow delete: if esEditor();
+    }
+
+    // Todo lo demás, cerrado
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
