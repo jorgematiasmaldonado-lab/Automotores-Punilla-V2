@@ -1,6 +1,6 @@
 /* Service worker: permite instalar la app y abrirla sin conexión (los datos en la nube se sincronizan solos al volver internet).
    Desarrollado por Maldonado Jorge Matias · JMM Gestiones y Tecnologías. */
-const VERSION = 'punilla-v3';
+const VERSION = 'punilla-v4';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/jmm-logo.png', './icons/apple-touch-icon.png'];
 const CDNS = ['cdn.tailwindcss.com', 'cdn.jsdelivr.net', 'cdn.sheetjs.com', 'www.gstatic.com'];     // librerías: se guardan para uso sin conexión
 

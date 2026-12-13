@@ -1350,5 +1350,7 @@ chip();
 if (CLOUD) iniciarNube();                                      // nube: los datos llegan por Firebase tras iniciar sesión
 else { cargarResLocal(); cargarSvLocal(); if (!restaurarLocal()) setData('Todavía no hay datos cargados.'); }
 </script>
+  <!-- Panel JMM: registro anónimo de uso (visitas y errores) -->
+  <script src="jmm-tracker.js" data-app="automotores-punilla" defer></script>
 </body>
 </html>

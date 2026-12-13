@@ -5,7 +5,7 @@
 > Primera versión armada por Claude Code a partir del código y los commits. El porcentaje es una estimación: corregilo si no coincide.
 
 **Autor:** Maldonado Jorge Matias
-**Última actualización:** 30/11/2026
+**Última actualización:** 13/12/2026
 
 ## Descripción
 Control de flota de vehículos con gráficos y exportación a Excel. Guarda los datos en el dispositivo.
@@ -14,7 +14,10 @@ Control de flota de vehículos con gráficos y exportación a Excel. Guarda los 
 **40 %** · **Fase 1 — Prototipo.**
 
 ## Último trabajo hecho
-- Primera carga del prototipo.
+- Se sumó el registro anónimo de uso para el Panel JMM: visitas, errores, dispositivo y horario.
+- No guarda datos personales: solo un código al azar por dispositivo.
+- Si no hay internet, la visita no se registra y la app funciona igual.
+- Versión de la app subida para que los celulares tomen el cambio.
 
 ## Pendientes
 - [ ] Quitar el archivo duplicado index (6).html.
